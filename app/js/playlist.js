@@ -108,7 +108,7 @@ export class Playlist {
     const c = this.vue.toile;
     c.addEventListener('pointerdown', (e) => this.appuyer(e)); c.addEventListener('pointermove', (e) => this.bouger(e)); c.addEventListener('pointerup', () => this.relacher()); c.addEventListener('pointercancel', () => this.relacher());
     c.addEventListener('pointerleave', () => { if (!this.geste) { this.survol = null; this.vue.invalider(); } });
-    c.addEventListener('dblclick', (e) => { const x = this.sous(this.vue.point(e)); if (x && this.outil !== 'gomme') { this.choisirMotif(motifParId(x.motif)); this.actions.montrerBas(); } });
+    c.addEventListener('dblclick', (e) => { const x = this.sous(this.vue.point(e)); if (x && this.outil !== 'gomme') { this.choisirMotif(motifParId(x.motif)); this.actions.ouvrirMotif(); } });
     c.addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); this.zoomer(e.deltaY < 0 ? 1.18 : 1 / 1.18, this.vue.point(e).x); } else if (e.altKey) { e.preventDefault(); this.hp = borne(this.hp + (e.deltaY < 0 ? 6 : -6), 34, 110); this.pistes(); this.vue.invalider(); } }, { passive: false });
   }
   zoneBoucle(p) { const b = etat.projet.boucle; if (!b.active || p.y > BANDE + 3) return null; const a = this.x(b.debut), f = this.x(b.fin); return Math.abs(p.x - a) < 7 ? 'debut' : Math.abs(p.x - f) < 7 ? 'fin' : p.x > a && p.x < f ? 'corps' : null; }

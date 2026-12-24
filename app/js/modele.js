@@ -36,7 +36,7 @@ export function projetVide() {
 }
 
 /* ---------- état ---------- */
-export const etat = { projet: projetVide(), motif: null, canal: null, mode: 'motif', onglet: 'rack', chemin: null, modifie: false };
+export const etat = { projet: projetVide(), motif: null, canal: null, mode: 'motif', onglet: null, chemin: null, modifie: false };
 export const echantillons = new Map(); // id → { nom, octets, tampon } : trop lourds pour l'historique
 
 export const motifActif = () => etat.projet.motifs.find((m) => m.id === etat.motif) ?? etat.projet.motifs[0];

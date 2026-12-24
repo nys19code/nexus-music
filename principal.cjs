@@ -76,4 +76,5 @@ ipcMain.handle('son:ecrire', async (_, id, octets) => { const f = son(id); await
 ipcMain.handle('son:ranger', async (_, gardes) => {
   for (const f of await fs.readdir(donnees('sons')).catch(() => [])) if (/^[0-9a-f]{40}$/.test(f) && !gardes.includes(f)) await fs.unlink(donnees('sons', f)).catch(() => {});
 });
+require('./bibliotheque.cjs')({ ipcMain, dialog, ecrire, fenetre: () => fenetre, liste: () => donnees('bibliotheque.json'), depart: () => (essai ? null : path.join(app.getPath('documents'), 'FL')) });
 ipcMain.on('plein-ecran', () => fenetre?.setFullScreen(!fenetre.isFullScreen()));

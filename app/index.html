@@ -48,25 +48,23 @@
         <label class="choix" data-aide="Grille : où se calent les clips">Grille <select id="grille-playlist"></select></label>
         <span class="pousse"></span>
         <span class="paire" id="zoom-playlist"><button class="rond" data-z="-1" data-aide="Dézoomer (Ctrl + molette)"><svg class="ic"><use href="#i-moins"/></svg></button><button class="rond" data-z="1" data-aide="Zoomer (Ctrl + molette)"><svg class="ic"><use href="#i-plus"/></svg></button></span>
-        <button class="rond agrandir" data-agrandir="haut" data-aide="Agrandir ou réduire la playlist (F5)"><svg class="ic"><use href="#i-agrandir"/></svg></button>
       </div>
       <div class="vue">
         <div id="pistes"><div class="coin"><button id="ajouter-piste" class="petit"><svg class="ic"><use href="#i-plus"/></svg>Piste</button></div><div class="fenetre"><div id="liste-pistes"></div></div></div>
-        <div id="toile-playlist" class="toile"><div class="tete" hidden></div><div id="accueil" hidden><p>Pose un motif ici : choisis-le à gauche, puis clique dans la grille.</p><button id="exemple" class="petit">Écouter un exemple</button></div></div>
+        <div id="toile-playlist" class="toile"><div class="tete" hidden></div><div id="accueil" hidden><p>Crée un rythme dans le channel rack, puis clique ici pour le poser.</p><span><button id="ouvrir-rack" class="petit">Ouvrir le channel rack</button><button id="exemple" class="petit">Écouter un exemple</button></span></div></div>
       </div>
     </div>
   </section>
 
-  <div id="separateur" role="separator" aria-orientation="horizontal" aria-label="Taille des panneaux" tabindex="0"></div>
+  <div id="separateur" hidden role="separator" aria-orientation="horizontal" aria-label="Taille des panneaux" tabindex="0"></div>
 
-  <section id="bas" class="panneau" aria-label="Éditeur du motif">
+  <section id="bas" class="panneau" aria-labelledby="titre-bas" hidden>
     <div class="outils">
-      <div class="bascule onglets" role="tablist">
-        <button role="tab" data-onglet="rack" data-aide="Les sons et leurs pas (F6)">Channel rack</button>
-        <button role="tab" data-onglet="piano" data-aide="Les notes d’un son (F7)">Piano roll</button>
-      </div>
+      <h2 id="titre-bas"></h2>
+      <div id="outils-motif" class="suite">
       <button id="choix-motif" class="choix-motif" aria-haspopup="menu" data-aide="Motif ouvert dans l’éditeur"><i></i><span></span><svg class="ic pt"><use href="#i-bas"/></svg></button>
       <span class="pas-a-pas" data-aide="Longueur du motif"><button id="moins-mesure" class="rond" aria-label="Raccourcir"><svg class="ic"><use href="#i-moins"/></svg></button><b id="mesures">1 mesure</b><button id="plus-mesure" class="rond" aria-label="Allonger"><svg class="ic"><use href="#i-plus"/></svg></button></span>
+      </div>
       <div id="outils-rack" class="suite">
         <button id="force" class="petit bouton-etat" aria-pressed="false" data-aide="Règle la force de chaque pas en glissant de haut en bas"><svg class="ic"><use href="#i-force"/></svg>Force des pas</button>
         <label class="choix" data-aide="Retarde un pas sur deux pour un rythme plus balancé">Swing <input id="swing" type="range" min="0" max="1" step="0.01"></label>
@@ -79,20 +77,38 @@
         <label class="choix" data-aide="Pose un accord entier en un clic">Accord <select id="accord"></select></label>
         <button id="fantomes" class="rond bouton-etat" aria-pressed="true" data-aide="Montrer en gris les notes des autres sons"><svg class="ic"><use href="#i-fantomes"/></svg></button>
       </div>
+      <div id="outils-biblio" class="suite">
+        <input id="cherche-sons" type="search" maxlength="60" spellcheck="false" placeholder="Chercher un son" aria-label="Chercher un son">
+        <select id="source-sons" aria-label="D’où viennent les sons"></select>
+        <button id="dossiers-sons" class="petit" aria-haspopup="menu" data-aide="Les dossiers de ton ordinateur montrés ici"><svg class="ic"><use href="#i-dossier"/></svg>Dossiers</button>
+        <button id="importer-son" class="petit"><svg class="ic"><use href="#i-fichier"/></svg>Importer un fichier audio</button>
+      </div>
       <span class="pousse"></span>
       <span class="paire" id="zoom-piano"><button class="rond" data-z="-1" data-aide="Dézoomer (Ctrl + molette)"><svg class="ic"><use href="#i-moins"/></svg></button><button class="rond" data-z="1" data-aide="Zoomer (Ctrl + molette)"><svg class="ic"><use href="#i-plus"/></svg></button></span>
-      <button class="rond agrandir" data-agrandir="bas" data-aide="Agrandir ou réduire l’éditeur"><svg class="ic"><use href="#i-agrandir"/></svg></button>
+      <span class="paire"><button id="agrandir" class="rond" aria-pressed="false" data-aide="Agrandir ou réduire ce panneau"><svg class="ic"><use href="#i-agrandir"/></svg></button><button id="fermer-bas" class="rond" data-aide="Fermer ce panneau (F5)"><svg class="ic"><use href="#i-fermer"/></svg></button></span>
     </div>
-    <div id="rack" data-zone="rack" role="tabpanel" aria-label="Channel rack"><div class="grille-rack"></div></div>
-    <div id="toile-piano" class="toile" data-zone="piano" role="tabpanel" aria-label="Piano roll"><div class="tete" hidden></div></div>
+    <div id="rack" data-zone="rack" role="region" aria-label="Channel rack"><div class="grille-rack"></div></div>
+    <div id="toile-piano" class="toile" data-zone="piano" role="region" aria-label="Piano roll"><div class="tete" hidden></div></div>
+    <div id="biblio" data-zone="biblio" role="region" aria-label="Bibliothèque"><div id="rayons" role="tablist" aria-orientation="vertical"></div><div id="sons" role="tabpanel"></div></div>
   </section>
 </main>
 
-<footer id="aide" aria-live="off"></footer>
+<footer id="pied">
+  <nav aria-label="Panneaux">
+    <button class="petit" data-onglet="rack" data-aide="Les sons et leurs pas (F6)"><svg class="ic"><use href="#i-rack"/></svg>Channel rack</button>
+    <button class="petit" data-onglet="piano" data-aide="Les notes d’un son (F7)"><svg class="ic"><use href="#i-touches"/></svg>Piano roll</button>
+    <button class="petit" data-onglet="biblio" data-aide="Tous les sons, intégrés et de ton ordinateur (F8)"><svg class="ic"><use href="#i-biblio"/></svg>Bibliothèque</button>
+  </nav>
+  <span id="aide"></span>
+</footer>
 <div id="depot" hidden><p>Dépose tes fichiers audio pour les ajouter au channel rack</p></div>
 <input id="fichiers-audio" type="file" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a,.aif,.aiff" multiple hidden>
 
 <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <symbol id="i-rack" viewBox="0 0 24 24"><path d="M4 6h3M10.500 6h3M17 6h3M4 12h3M10.500 12h3M17 12h3M4 18h3M10.500 18h3M17 18h3" stroke-width="3.200"/></symbol>
+  <symbol id="i-biblio" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M14.500 4.600 19.500 19.400"/></symbol>
+  <symbol id="i-dossier" viewBox="0 0 24 24"><path d="M3.500 18V6.500a1 1 0 0 1 1-1h4.700l2.300 2.500h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1Z"/></symbol>
+  <symbol id="i-coche" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>
   <symbol id="i-bas" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-moins" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>

@@ -1,7 +1,7 @@
 {
   "name": "nexus-music",
   "productName": "Nexus Music",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Studio de musique : channel rack, piano roll et playlist",
   "author": "Nexus",
   "private": true,

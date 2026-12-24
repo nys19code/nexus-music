@@ -62,16 +62,20 @@ export async function ouvrir() {
   } catch (e) { console.error(e); avis(t('Ce fichier n’est pas un projet Nexus Music.')); }
 }
 
+/** Garde une copie du son avec le projet, puis crée un canal ou change le son d'un canal. */
+async function poser(octets, titre, { remplacer = null, couleur } = {}) {
+  const cle = 'fichier:' + [...new Uint8Array(await crypto.subtle.digest('SHA-1', octets))].map((b) => b.toString(16).padStart(2, '0')).join(''), nom = titre.slice(0, 40);
+  await recevoir(cle, nom, octets); if (remplacer && etat.projet.canaux.includes(remplacer)) { remplacer.son = cle; remplacer.nom = nom; if (couleur) remplacer.couleur = couleur; } else { const c = nouveauCanal(cle, { nom, ...(couleur ? { couleur } : {}) }); etat.projet.canaux.push(c); etat.canal = c.id; }
+}
+export async function ajouterSon(octets, nom, options) { await poser(octets, nom, options); valider('canaux', 'canal'); }
+
 /** Ajoute des fichiers audio au channel rack, ou remplace le son d'un canal. */
 export async function importer(fichiers, remplacer = null) {
   let nb = 0;
   for (const f of fichiers) {
     if (f.size > TAILLE_MAX) { avis(t('{nom} est trop lourd (80 Mo au plus).', { nom: f.name })); continue; }
     try {
-      const octets = new Uint8Array(await f.arrayBuffer()), cle = 'fichier:' + [...new Uint8Array(await crypto.subtle.digest('SHA-1', octets))].map((b) => b.toString(16).padStart(2, '0')).join(''), nom = f.name.replace(/\.[^.]+$/, '').slice(0, 40);
-      await recevoir(cle, nom, octets);
-      if (remplacer) { remplacer.son = cle; remplacer.nom = nom; } else { const c = nouveauCanal(cle, { nom }); etat.projet.canaux.push(c); etat.canal = c.id; }
-      nb++; if (remplacer) break;
+      await poser(new Uint8Array(await f.arrayBuffer()), f.name.replace(/\.[^.]+$/, ''), { remplacer }); nb++; if (remplacer) break;
     } catch (e) { console.error(e); avis(t('{nom} n’est pas un fichier audio lisible.', { nom: f.name })); }
   }
   if (nb) valider('canaux', 'canal'); return nb;

@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('pont', {
   ecrireSession: (c) => ipcRenderer.invoke('session:ecrire', c),
   lireSon: (id) => ipcRenderer.invoke('son:lire', id),
   ecrireSon: (id, octets) => ipcRenderer.invoke('son:ecrire', id, octets),
+  bibliotheque: { lire: () => ipcRenderer.invoke('biblio:lire'), ajouter: (p) => ipcRenderer.invoke('biblio:ajouter', p), retirer: (d) => ipcRenderer.invoke('biblio:retirer', d), son: (d, rel) => ipcRenderer.invoke('biblio:son', d, rel) },
   rangerSons: (gardes) => ipcRenderer.invoke('son:ranger', gardes),
   avantFermeture: (fn) => ipcRenderer.on('avant-fermeture', async () => { try { await fn(); } finally { ipcRenderer.send('ferme'); } }),
   pleinEcran: () => ipcRenderer.send('plein-ecran'),

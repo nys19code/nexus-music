@@ -18,7 +18,7 @@ export function installerRack(m, a) {
 }
 
 const xPas = (i) => i * largeur + Math.floor(i / 4) * 8;
-function mesurer() {
+export function mesurer() {
   const n = motifActif().mesures * 16, place = $('#rack').clientWidth - 372 - 28;
   largeur = borne(Math.floor((place - (Math.min(n, 32) / 4 - 1) * 8) / Math.min(n, 32)), 26, 50);
   boite.style.setProperty('--pas', `${largeur}px`); boite.style.setProperty('--long', `${xPas(n) - 8}px`);

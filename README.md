@@ -2,16 +2,21 @@
 
 Un studio de musique pour Windows : la façon de travailler de FL Studio (des motifs qu'on assemble), dans une seule fenêtre claire et facile à prendre en main.
 
-![Channel rack et playlist](captures/channel-rack.png)
+![La playlist, seule à l'ouverture](captures/playlist.png)
+![Channel rack](captures/channel-rack.png)
 ![Piano roll](captures/piano-roll.png)
+![Bibliothèque](captures/bibliotheque.png)
 
 ## Ce que fait l'application
+
+À l'ouverture, seulement la playlist. Les boutons du bas ouvrent le channel rack, le piano roll ou la bibliothèque ; recliquer referme.
 
 - **Channel rack** : un son par ligne, 16 pas par mesure. Volume, position, M (couper), S (isoler), force de chaque pas, swing, remplissage automatique.
 - **Piano roll** : poser, déplacer, allonger, couper et copier des notes. Aide aux gammes, accords en un clic, notes des autres sons en gris.
 - **Playlist** : 24 pistes, et autant qu'on veut en plus. Poser les motifs sur des pistes, les répéter en tirant leur bord, les couper, les copier. Boucle sur un passage.
 - **Paramètres** : sortie et entrée son, leurs débits, langue (français ou anglais).
-- **73 sons intégrés**, calculés par l'application, et import de fichiers audio (glisser-déposer).
+- **Bibliothèque** : 73 sons intégrés, calculés par l'application, et tous ceux des dossiers de l'ordinateur que l'on choisit, rangés par genre d'après leur nom. Recherche, écoute aux flèches, tempo et tonalité affichés. Au premier lancement, `Documents\FL` est ajouté s'il existe.
+- Les sons de l'ordinateur ne sont jamais modifiés ; ceux que l'on utilise sont copiés dans le projet.
 - Annuler et refaire, projets `.nxm` (sons importés compris), sauvegarde automatique.
 
 Pas encore de plugins, de table de mixage, d'enregistrement au micro ni d'export du morceau.
@@ -22,7 +27,8 @@ Pas encore de plugins, de table de mixage, d'enregistrement au micro ni d'export
 | --- | --- |
 | Espace | Lecture ou pause |
 | L | Passer de Motif à Morceau |
-| F5, F6, F7 | Playlist, channel rack, piano roll |
+| F6, F7, F8 | Ouvrir ou fermer le channel rack, le piano roll, la bibliothèque |
+| F5 | La playlist seule |
 | P, E, D, C | Crayon, sélection, gomme, ciseaux |
 | Ctrl + , | Paramètres |
 | Clic droit | Effacer |

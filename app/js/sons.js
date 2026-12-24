@@ -215,8 +215,6 @@ const CATALOGUE = [
   ['Synthés', 'Nappe', 'tenu', '#6C9BFF', 0, { nappe: 'Nappe', nappeclaire: 'Nappe claire', nappesombre: 'Nappe sombre' }],
 ];
 export const SONS = CATALOGUE.flatMap(([famille, element, sorte, couleur, octave, sons]) => Object.entries(sons).map(([id, nom]) => ({ id, nom, famille, element, sorte, couleur, octave })));
-export const FAMILLES = [...new Set(CATALOGUE.map(([f]) => f))];
-export const elementsDe = (famille) => CATALOGUE.filter(([f]) => f === famille).map(([, e]) => ({ nom: e, sons: SONS.filter((s) => s.famille === famille && s.element === e) }));
 const parId = new Map(SONS.map((s) => [s.id, s]));
 export const sonParId = (id) => parId.get(id);
 
