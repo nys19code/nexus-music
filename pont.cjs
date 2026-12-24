@@ -1,5 +1,7 @@
 // Seules ces fonctions passent de la page à Windows.
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+// Chaque effet a deux ports : le son, puis les commandes. Ils partent de la page et passent tels quels à Windows.
+addEventListener('message', (e) => { if (e.source === window && e.data?.effet && e.ports.length === 2) ipcRenderer.postMessage('effet:ouvrir', e.data.effet, [...e.ports]); });
 contextBridge.exposeInMainWorld('pont', {
   enregistrer: (p) => ipcRenderer.invoke('projet:enregistrer', p),
   ouvrir: (p) => ipcRenderer.invoke('projet:ouvrir', p),
@@ -7,7 +9,9 @@ contextBridge.exposeInMainWorld('pont', {
   ecrireSession: (c) => ipcRenderer.invoke('session:ecrire', c),
   lireSon: (id) => ipcRenderer.invoke('son:lire', id),
   ecrireSon: (id, octets) => ipcRenderer.invoke('son:ecrire', id, octets),
-  bibliotheque: { lire: () => ipcRenderer.invoke('biblio:lire'), ajouter: (p) => ipcRenderer.invoke('biblio:ajouter', p), retirer: (d) => ipcRenderer.invoke('biblio:retirer', d), son: (d, rel) => ipcRenderer.invoke('biblio:son', d, rel) },
+  bibliotheque: { lire: () => ipcRenderer.invoke('biblio:lire'), ajouter: (p) => ipcRenderer.invoke('biblio:ajouter', p), retirer: (d) => ipcRenderer.invoke('biblio:retirer', d), son: (d, rel) => ipcRenderer.invoke('biblio:son', d, rel), importerPack: (p) => ipcRenderer.invoke('biblio:pack', p), packDepose: (f) => ipcRenderer.invoke('biblio:pack-depose', webUtils.getPathForFile(f)) },
+  effets: { lire: () => ipcRenderer.invoke('effets:lire') },
+  theme: (t) => ipcRenderer.send('theme', t),
   rangerSons: (gardes) => ipcRenderer.invoke('son:ranger', gardes),
   avantFermeture: (fn) => ipcRenderer.on('avant-fermeture', async () => { try { await fn(); } finally { ipcRenderer.send('ferme'); } }),
   pleinEcran: () => ipcRenderer.send('plein-ecran'),

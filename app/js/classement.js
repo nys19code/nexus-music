@@ -1,9 +1,9 @@
 // Range un fichier audio dans un rayon d'après son nom et ses dossiers, et nettoie son nom.
 export const RAYONS = [ // nom, couleur, éléments intégrés qui y vont
-  ['Kicks', '#FF7A6B', ['Kick']], ['Snares', '#F5CF4E', ['Snare']], ['Claps et snaps', '#FFA24B', ['Clap']], ['Hi-hats fermés', '#4CC3F0', ['Hi-hat fermé']], ['Hi-hats ouverts', '#4CC3F0', ['Hi-hat ouvert']],
-  ['Cymbales', '#6C9BFF', ['Crash', 'Ride']], ['Percussions', '#C9B79C', ['Rimshot', 'Tom', 'Conga', 'Shaker', 'Cowbell']], ['808 et basses', '#A688FF', ['808', 'Basse ronde', 'Basse synthé']],
-  ['Claviers et cloches', '#45D1A8', ['Piano', 'Piano électrique', 'Orgue', 'Cloches']], ['Instruments', '#FFA24B', ['Guitare', 'Violons']], ['Synthés', '#F083D2', ['Lead', 'Pluck', 'Nappe']],
-  ['Voix', '#F083D2', []], ['Boucles', '#8BD769', []], ['Effets', '#6C9BFF', []], ['Autres', '#C9B79C', []],
+  ['Kicks', '#D9736A', ['Kick']], ['Snares', '#CBAE58', ['Snare']], ['Claps et snaps', '#D9935A', ['Clap']], ['Hi-hats fermés', '#559FC2', ['Hi-hat fermé']], ['Hi-hats ouverts', '#559FC2', ['Hi-hat ouvert']],
+  ['Cymbales', '#6A8FDB', ['Crash', 'Ride']], ['Percussions', '#A79C8B', ['Rimshot', 'Tom', 'Conga', 'Shaker', 'Cowbell']], ['808 et basses', '#9480D2', ['808', 'Basse', 'Basse ronde', 'Basse synthé']],
+  ['Claviers et cloches', '#55AB98', ['Piano', 'Piano électrique', 'Clavecin', 'Orgue', 'Cloches']], ['Instruments', '#D9935A', ['Guitare', 'Violons', 'Harpe', 'Cuivres', 'Bois']], ['Synthés', '#C27DAF', ['Lead', 'Pluck', 'Nappe']],
+  ['Voix', '#C27DAF', ['Chœur']], ['Boucles', '#7FB077', []], ['Effets', '#6A8FDB', []], ['Autres', '#A79C8B', []],
 ].map(([nom, couleur, elements]) => ({ nom, couleur, elements }));
 
 const VOIX = /\b(vox|voices?|vocals?|voix|acapellas?|ad ?libs?|chants?|sung|phrases?|choir|pre ?drop)\b/, BOUCLE = /\b(loops?|melod(y|ies|ie)|breaks?|breakdown|fills?|stems?|patterns?|boucles?)\b|\b\d{2,3} ?(bpm|pbm)\b/, EFFET = /\bs?fx\b/;

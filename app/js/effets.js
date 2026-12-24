@@ -1,0 +1,74 @@
+// Effets VST3 posés sur les pistes : chacun tourne dans son propre programme. S'il s'arrête, le son de la piste passe sans lui.
+import { etat, quand, reglagesEffets, identifiant, valider, signaler, pisteParId } from './modele.js';
+import { creer, icone, fiche, fermerMenu, avis, $ } from './ui.js';
+import { t } from './langue.js';
+
+const RETARD = 3072, enCours = new Map(), modules = new WeakMap(); // RETARD : échantillons laissés au plugin pour répondre
+let moteur, garder = () => {};
+const charge = (ctx) => { let p = modules.get(ctx); if (!p) modules.set(ctx, p = ctx.audioWorklet.addModule('js/fils/effet.js')); return p; };
+const base64 = (b) => new Uint8Array(b).toBase64(), texte = (b) => new TextDecoder().decode(b);
+
+/** Lance le programme d'un effet et relie son entrée et sa sortie au moteur. */
+async function demarrer(e, piste, ctx) {
+  const x = { id: e.id, ctx, plugin: e.plugin, nom: e.nom, piste, pret: false, mort: false, latence: 0, attentes: [] }; enCours.set(e.id, x);
+  try {
+    await charge(ctx); if (enCours.get(e.id) !== x) return; x.noeud = new AudioWorkletNode(ctx, 'effet', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit', processorOptions: { retard: RETARD } });
+    const son = new MessageChannel(), c = new MessageChannel(); x.noeud.port.postMessage({ son: son.port1 }, [son.port1]); x.port = c.port1; x.port.onmessage = ({ data }) => recevoir(x, data);
+    window.postMessage({ effet: { plugin: e.plugin, debit: ctx.sampleRate, titre: `${e.nom} – ${pisteParId(piste)?.nom ?? ''}` } }, '*', [son.port2, c.port2]);
+  } catch (err) { console.error(err); perdre(x, 'fil'); }
+}
+function recevoir(x, { type, octets, texte: message }) {
+  if (enCours.get(x.id) !== x) return;
+  if (type === 'O') {
+    const d = JSON.parse(texte(octets)); x.pluginLatence = d.latence; const r = reglagesEffets.get(x.id); if (r) x.port.postMessage({ type: 'R', octets: Uint8Array.fromBase64(r).buffer });
+    x.latence = (RETARD + d.latence) / x.ctx.sampleRate; x.pret = true; horloge(x); moteur.brancherPistes(); if (x.aOuvrir) ouvrirFenetre(x.id); signaler('effets'); for (const f of x.attentes.splice(0)) f();
+  } else if (type === 'L') { x.latence = (RETARD + new DataView(octets).getUint32(0, true)) / x.ctx.sampleRate; moteur.brancherPistes(); }
+  else if (type === 'D') { clearTimeout(x.demande); x.demande = setTimeout(() => x.port.postMessage({ type: 'S' }), 400); }
+  else if (type === 'S') { reglagesEffets.set(x.id, base64(octets)); garder(); for (const f of x.attentes.splice(0)) f(); }
+  else if (type === 'V') { x.ouvert = true; x.noeud.port.postMessage({ ouvert: true }); }
+  else if (type === 'F') { x.ouvert = false; x.noeud.port.postMessage({ ouvert: false }); if (octets.byteLength) avis(t('« {nom} » n’a pas de fenêtre de réglages.', { nom: x.nom })); else x.port.postMessage({ type: 'S' }); }
+  else if (type === 'X') perdre(x, octets ? texte(octets) : message); else if (type === 'fin') perdre(x, message);
+}
+/** Le plugin manque ou s'est arrêté : la piste joue sans lui, et on le dit. */
+function perdre(x, raison) {
+  if (x.mort) return; console.info('effet perdu', x.nom, raison); x.mort = true; x.pret = false; x.absent = raison === 'absent'; moteur.brancherPistes(); for (const f of x.attentes.splice(0)) f(); signaler('effets');
+  avis(t(x.absent ? '« {nom} » n’est pas installé sur cet ordinateur : la piste joue sans lui.' : '« {nom} » s’est arrêté : la piste joue sans lui.', { nom: x.nom }));
+}
+function arreter(x) { enCours.delete(x.id); clearTimeout(x.demande); try { x.port?.postMessage({ type: 'fermer' }); } catch { /* déjà fermé */ } x.noeud?.disconnect(); setTimeout(() => x.port?.close(), 1500); for (const f of x.attentes.splice(0)) f(); }
+function horloge(x) { const m = moteur, a = m.enLecture ? m.ancres.at(-1) : null; x.noeud?.port.postMessage({ horloge: a ? { temps: a.temps, noire: a.tick / 96, tempo: etat.projet.tempo, lecture: etat.mode === 'morceau' } : { temps: 0, noire: m.position.morceau / 96, tempo: etat.projet.tempo, lecture: false } }); }
+
+/** Démarre ce qui manque, arrête ce qui n'est plus sur aucune piste. */
+function accorder() {
+  const voulus = new Map(etat.projet.pistes.flatMap((p) => p.effets.map((e) => [e.id, [e, p.id]]))); for (const x of [...enCours.values()]) if (!voulus.has(x.id) || x.ctx !== moteur.ctx) arreter(x);
+  for (const [id, [e, piste]] of voulus) { const x = enCours.get(id); if (!x) demarrer(e, piste, moteur.ctx); else x.piste = piste; } moteur.brancherPistes();
+}
+export function installerEffets(m, options) {
+  moteur = m; garder = options.garder; m.quandHorloge = () => { for (const x of enCours.values()) horloge(x); };
+  m.effetsDe = (piste, ctx) => (pisteParId(piste)?.effets ?? []).filter((e) => e.actif).map((e) => enCours.get(e.id)).filter((x) => x?.pret && x.ctx === ctx);
+  quand('projet pistes', accorder);
+}
+export const relancerEffets = accorder; // après un changement de débit
+export const effetMort = (e) => !!enCours.get(e.id)?.mort;
+export const etatEffets = () => [...enCours.values()].map((x) => ({ id: x.id, nom: x.nom, pret: x.pret, mort: x.mort, ouvert: !!x.ouvert, latence: x.latence }));
+/** Lit les réglages de tous les plugins, avant d'enregistrer ou de fermer. */
+export async function lireReglages() { await Promise.all([...enCours.values()].filter((x) => x.pret).map((x) => new Promise((ok) => { x.attentes.push(ok); x.port.postMessage({ type: 'S' }); setTimeout(ok, 900); }))); }
+
+export function ajouterEffet(piste, plugin, ouvrir = true) {
+  if (piste.effets.length >= 8) { avis(t('Une piste prend huit effets au plus.')); return null; }
+  const e = { id: identifiant(), plugin: plugin.cle, nom: plugin.nom, actif: true }; piste.effets = [...piste.effets, e]; valider('pistes'); if (ouvrir) ouvrirFenetre(e.id); avis(t('« {nom} » ajouté à « {piste} »', { nom: e.nom, piste: piste.nom })); return e;
+}
+export function ouvrirFenetre(id) { const x = enCours.get(id); if (!x || x.mort) return; if (x.pret) { x.aOuvrir = false; x.port.postMessage({ type: 'E' }); } else x.aOuvrir = true; }
+
+/** La liste des effets d'une piste : les ouvrir, les couper, changer leur ordre, les retirer. */
+export function ouvrirEffets(piste, ancre) {
+  const liste = creer('div', { class: 'liste-effets' }), remplir = () => {
+    const p = pisteParId(piste.id); if (!p) return fermerMenu(); const changer = (f) => { f(); valider('pistes'); remplir(); };
+    liste.replaceChildren(...p.effets.map((e, i) => { const mort = effetMort(e); return creer('div', { class: `effet${e.actif ? '' : ' inactif'}` },
+      creer('button', { class: 'interrupteur', role: 'switch', 'aria-checked': e.actif, 'aria-label': t('Activer {nom}', { nom: e.nom }), onclick: () => changer(() => { p.effets = p.effets.map((x) => (x === e ? { ...x, actif: !x.actif } : x)); }) }),
+      creer('button', { class: 'nom-effet', 'data-aide': mort ? 'Relancer ce plugin' : 'Ouvrir la fenêtre du plugin', onclick: () => { if (mort) { arreter(enCours.get(e.id)); accorder(); remplir(); } ouvrirFenetre(e.id); if (!mort) fermerMenu(); } }, e.nom, mort ? creer('small', {}, t('arrêté')) : null),
+      creer('button', { class: 'rond', 'aria-label': t('Monter {nom}', { nom: e.nom }), 'data-aide': 'Placer avant', disabled: !i, html: icone('haut'), onclick: () => changer(() => { const l = [...p.effets]; l.splice(i, 1); l.splice(i - 1, 0, e); p.effets = l; }) }),
+      creer('button', { class: 'rond', 'aria-label': t('Retirer {nom}', { nom: e.nom }), 'data-aide': 'Retirer de la piste', html: icone('fermer'), onclick: () => changer(() => { p.effets = p.effets.filter((x) => x !== e); }) })); }),
+      ...(p.effets.length ? [] : [creer('p', {}, t('Aucun effet. Glisse un plugin sur la piste pour l’ajouter.'))]));
+  };
+  remplir(); fiche(ancre, t('Effets de « {nom} »', { nom: piste.nom }), liste, creer('button', { class: 'petit', onclick: () => { fermerMenu(); $('#pied [data-onglet=plugins]')?.getAttribute('aria-pressed') === 'true' || $('#pied [data-onglet=plugins]').click(); } }, t('Ouvrir les plugins')));
+}

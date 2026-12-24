@@ -1,10 +1,12 @@
-// Channel rack, piano roll et bibliothèque : les ouvrir, les fermer, les déplacer. Un panneau est accroché à un bord ou flotte au-dessus de la playlist.
+// Channel rack, piano roll, table de mixage, bibliothèque, plugins, instruments : les ouvrir, les fermer, les déplacer. Un panneau est accroché à un bord ou flotte au-dessus de la playlist.
 import { $, $$, creer, cacherBulle, fermerMenu, sansClic } from './ui.js';
 import { borne } from './modele.js';
 
-const NOMS = ['rack', 'piano', 'biblio'], LIEUX = ['bas', 'gauche', 'droite', 'libre'], SEPARE = 8, CENTRE_MIN = 420, L_MIN = 340, H_MIN = 230, APPROCHE = 60;
+const NOMS = ['rack', 'piano', 'mixeur', 'biblio', 'plugins', 'instruments', 'instrument'], LIEUX = ['bas', 'gauche', 'droite', 'libre'], SEPARE = 8, CENTRE_MIN = 420, L_MIN = 340, H_MIN = 230, APPROCHE = 60;
 // cote : largeur sur un bord (nulle : selon la fenêtre) ; x, y, l, h : place quand il flotte
-const DEPART = { rack: { lieu: 'bas', cote: null, x: 40, y: 60, l: 960, h: 390 }, piano: { lieu: 'bas', cote: null, x: 70, y: 90, l: 1000, h: 470 }, biblio: { lieu: 'droite', cote: null, x: 100, y: 40, l: 460, h: 560 } };
+const DEPART = { rack: { lieu: 'bas', cote: null, x: 40, y: 60, l: 960, h: 390 }, piano: { lieu: 'bas', cote: null, x: 70, y: 90, l: 1000, h: 470 }, mixeur: { lieu: 'bas', cote: null, x: 60, y: 80, l: 980, h: 400 },
+  biblio: { lieu: 'droite', cote: null, x: 100, y: 40, l: 460, h: 560 }, plugins: { lieu: 'droite', cote: 340, x: 120, y: 50, l: 360, h: 460 }, instruments: { lieu: 'droite', cote: 340, x: 140, y: 60, l: 380, h: 560 }, instrument: { lieu: 'libre', cote: 620, x: 170, y: 360, l: 900, h: 390 } };
+const MESURES = { instrument: [560, 330] }; // taille minimale d'un panneau qui flotte, quand elle est particulière
 let lu = {}; try { lu = JSON.parse(localStorage.getItem('panneaux')) ?? {}; } catch { /* illisible : places de départ */ }
 const places = Object.fromEntries(NOMS.map((n) => { const p = { ...DEPART[n] }, v = lu[n] ?? {}; if (LIEUX.includes(v.lieu)) p.lieu = v.lieu; for (const c of ['cote', 'x', 'y', 'l', 'h']) if (Number.isFinite(v[c])) p[c] = v[c]; return [n, p]; }));
 let part = borne(Number.isFinite(lu.part) ? lu.part : .55, .22, .78), grand = null, dessus = 10, atelier, suites;
@@ -22,7 +24,7 @@ export function disposer() {
   atelier.style.gridTemplate = `"gauche sg haut sd droite" minmax(0, ${b ? 1 - part : 1}fr) "gauche sg sb sd droite" ${b ? SEPARE : 0}px "gauche sg bas sd droite" minmax(0, ${b ? part : 0}fr) / ${lg}px ${g ? SEPARE : 0}px minmax(0, 1fr) ${d ? SEPARE : 0}px ${ld}px`;
   for (const n of NOMS) {
     const e = panneau(n), p = places[n], flotte = p.lieu === 'libre' && grand !== n; e.hidden = !ouverts.has(n); e.classList.toggle('flotte', flotte); e.classList.toggle('grand', grand === n); e.style.gridArea = flotte || grand === n ? 'auto' : p.lieu;
-    if (flotte) { p.l = borne(p.l, L_MIN, L); p.h = borne(p.h, H_MIN, H); p.x = borne(p.x, 0, L - p.l); p.y = borne(p.y, 0, H - p.h); } situer(n, flotte);
+    if (flotte) { const [lm, hm] = MESURES[n] ?? [L_MIN, H_MIN]; p.l = borne(p.l, lm, L); p.h = borne(p.h, hm, H); p.x = borne(p.x, 0, L - p.l); p.y = borne(p.y, 0, H - p.h); } situer(n, flotte);
     e.inert = !!grand && grand !== n; $('.agrandir', e).setAttribute('aria-pressed', grand === n);
   }
   $('#haut').inert = !!grand; for (const [lieu, n] of [['bas', b], ['gauche', g], ['droite', d]]) { const s = $(`#separateur-${lieu}`); s.hidden = !n || !!grand; }
@@ -82,11 +84,11 @@ function saisir(nom, e, bouton = false) {
 /* ---------- changer la taille ---------- */
 /** Un panneau flottant s'étire par ses bords et ses coins. */
 function etirer(nom, bords, e) {
-  if (e.button) return; e.preventDefault(); e.stopPropagation(); const s = e.currentTarget, x0 = e.clientX, y0 = e.clientY, d = { ...places[nom] }, L = atelier.clientWidth, H = atelier.clientHeight; s.setPointerCapture(e.pointerId); devant(nom);
+  if (e.button) return; e.preventDefault(); e.stopPropagation(); const s = e.currentTarget, x0 = e.clientX, y0 = e.clientY, [lm, hm] = MESURES[nom] ?? [L_MIN, H_MIN], d = { ...places[nom] }, L = atelier.clientWidth, H = atelier.clientHeight; s.setPointerCapture(e.pointerId); devant(nom);
   const suivre = (a) => {
     const p = places[nom], dx = a.clientX - x0, dy = a.clientY - y0;
-    if (bords.includes('e')) p.l = borne(d.l + dx, L_MIN, L - d.x); if (bords.includes('s')) p.h = borne(d.h + dy, H_MIN, H - d.y);
-    if (bords.includes('o')) { p.x = borne(d.x + dx, 0, d.x + d.l - L_MIN); p.l = d.x + d.l - p.x; } if (bords.includes('n')) { p.y = borne(d.y + dy, 0, d.y + d.h - H_MIN); p.h = d.y + d.h - p.y; }
+    if (bords.includes('e')) p.l = borne(d.l + dx, lm, L - d.x); if (bords.includes('s')) p.h = borne(d.h + dy, hm, H - d.y);
+    if (bords.includes('o')) { p.x = borne(d.x + dx, 0, d.x + d.l - lm); p.l = d.x + d.l - p.x; } if (bords.includes('n')) { p.y = borne(d.y + dy, 0, d.y + d.h - hm); p.h = d.y + d.h - p.y; }
     situer(nom); suites.change();
   };
   s.addEventListener('pointermove', suivre); s.addEventListener('lostpointercapture', () => { s.removeEventListener('pointermove', suivre); garder(); }, { once: true });
@@ -111,7 +113,7 @@ export function installerPanneaux(s) {
     entete.addEventListener('dblclick', (a) => { if (a.target.closest('button, input, select, label, .pas-a-pas')) return; grand = null; const autre = occupant(DEPART[nom].lieu, nom); if (autre) retirer(autre); Object.assign(places[nom], DEPART[nom]); devant(nom); garder(); changer(); });
     e.addEventListener('pointerdown', () => devant(nom), true); $('.agrandir', e).addEventListener('click', () => { grand = grand === nom ? null : nom; changer(); }); $('.fermer', e).addEventListener('click', () => fermer(nom));
     for (const b of ['n', 's', 'e', 'o', 'ne', 'no', 'se', 'so']) e.append(creer('i', { class: 'poignee', 'data-bord': b, 'aria-hidden': true, onpointerdown: (a) => etirer(nom, b, a) }));
-    const bouton = $(`#pied [data-onglet=${nom}]`); bouton.addEventListener('click', () => basculer(nom)); bouton.addEventListener('pointerdown', (a) => saisir(nom, a, true));
+    const bouton = $(`#pied [data-onglet=${nom}]`); if (!bouton) continue; bouton.addEventListener('click', () => basculer(nom)); bouton.addEventListener('pointerdown', (a) => saisir(nom, a, true)); // la page d'un instrument s'ouvre depuis lui
   }
   new ResizeObserver(() => changer()).observe(atelier); disposer();
 }

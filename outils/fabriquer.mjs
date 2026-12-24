@@ -5,15 +5,18 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { compilerHote } from './hote.mjs';
 
 const racine = path.resolve(import.meta.dirname, '..'), { version } = JSON.parse(await fs.readFile(path.join(racine, 'package.json'), 'utf8')), patienter = process.argv.includes('--attendre');
 const atelier = await fs.mkdtemp(path.join(os.tmpdir(), 'nexus-music-')), cible = path.join(racine, 'Application'), nouveau = `${cible}.nouveau`, ancien = `${cible}.ancien`;
 const effacer = (d) => fs.rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }), attendre = (ms) => new Promise((r) => setTimeout(r, ms));
 
+if (!compilerHote({ dire: false })) { console.error('Il manque les outils C++ de Visual Studio : sans eux, les plugins ne marcheraient pas.'); process.exit(1); }
 const [fait] = await packager({
   dir: racine, out: atelier, name: 'Nexus Music', platform: 'win32', arch: 'x64', asar: true, overwrite: true, quiet: true, appVersion: version, icon: path.join(racine, 'app', 'logo', 'icone.ico'),
   win32metadata: { CompanyName: 'Nexus', FileDescription: 'Nexus Music', ProductName: 'Nexus Music', InternalName: 'Nexus Music' },
-  ignore: [/^\/(outils|captures|Application[^/]*|node_modules|\.git|\.gitignore|README\.md|package-lock\.json)($|\/)/, /^\/app\/logo\/original\.png$/],
+  extraResource: [path.join(racine, 'hote', 'fait', 'nexus-vst.exe')],
+  ignore: [/^\/(outils|captures|hote|Application[^/]*|node_modules|\.git|\.gitignore|README\.md|package-lock\.json)($|\/)/, /^\/app\/logo\/original\.png$/],
 });
 for (const f of await fs.readdir(path.join(fait, 'locales'))) if (!/^(fr|en-US)\.pak$/.test(f)) await fs.rm(path.join(fait, 'locales', f)); // seulement le français et l'anglais
 await effacer(nouveau); await fs.cp(fait, nouveau, { recursive: true }); await effacer(atelier);

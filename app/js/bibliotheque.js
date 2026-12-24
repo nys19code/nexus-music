@@ -2,11 +2,12 @@
 import { SONS, sonParId } from './sons.js';
 import { RAYONS, NOMS_STYLES, rayonDe, debutCommun, lireNom, nommer, stylesDuPack, stylesDuSon } from './classement.js';
 import { preferences, garderPreferences } from './preferences.js';
-import { etat, echantillons, quand, nouveauCanal, valider, RACINE } from './modele.js';
-import { $, $$, creer, icone, menu, avis, sansClic, cacherBulle } from './ui.js';
+import { etat, echantillons, quand, nouveauCanal, valider, vitesse, RACINE, MESURE } from './modele.js';
+import { $, $$, creer, icone, menu, avis } from './ui.js';
+import { tenir, viserSon, demarquer, preparerRack } from './glisser.js';
 import { ouvert, ouvrir, fermer, retablir, etatPanneaux } from './panneaux.js';
 import { EN, t, langueActive } from './langue.js';
-import { importer, ajouterSon, nomAutomatique } from './fichiers.js';
+import { importer, ajouterSon, garderSon, nomAutomatique } from './fichiers.js';
 
 const PAGE = 240, NEXUS = 'nexus', SANS = '-', FL = 'FL', PACKS_FL = ['JERSEY', 'DRILL', 'LOFI', 'BANGHIPHOP'], // les packs montrés du dossier FL tant que rien d'autre n'a été choisi
   biblio = window.pont?.bibliotheque;
@@ -18,7 +19,7 @@ const integres = () => caches.has(NEXUS) ? [] : RAYONS.flatMap((r) => SONS.filte
 function ranger(liste) {
   dossiers = liste; fichiers = []; const couleur = Object.fromEntries(RAYONS.map((r) => [r.nom, r.couleur]));
   for (const d of liste) {
-    const packs = Map.groupBy(d.fichiers, (f) => (f.includes('/') ? f.slice(0, f.indexOf('/')) : d.nom));
+    const packs = d.pack ? [[d.nom, d.fichiers]] : Map.groupBy(d.fichiers, (f) => (f.includes('/') ? f.slice(0, f.indexOf('/')) : d.nom)); // un drum pack importé garde son nom, quels que soient ses sous-dossiers
     for (const [pack, l] of packs) { const bruts = l.map((f) => f.slice(f.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '')), debut = debutCommun(bruts), stylesPack = stylesDuPack(pack, l, d.nom); l.forEach((rel, i) => { const r = rayonDe(rel); fichiers.push({ cle: `${d.dossier}|${rel}`, dossier: d.dossier, rel, ...lireNom(bruts[i], debut), rayon: r, couleur: couleur[r], source: `${d.dossier}|${pack}`, pack, stylesPack }); }); }
   }
   nommer(fichiers, SONS.flatMap((s) => [s.nom, EN[s.nom] ?? s.nom])); classerStyles();
@@ -41,8 +42,8 @@ async function charger(s) {
   memoire.set(s.cle, m); if (memoire.size > 24) memoire.delete(memoire.keys().next().value); return m;
 }
 function arreter() { demande++; moteur.toutCouper((v) => v.canal === 'libre'); if (ecoute) { clearTimeout(ecoute.fin); ecoute = null; marquer(); } }
-const marquer = () => { for (const e of $$('#sons .son')) { const joue = e.dataset.son === ecoute?.cle; if (e.classList.toggle('joue', joue) || e.dataset.joue) { e.dataset.joue = joue ? 1 : ''; $('.ic', e).outerHTML = icone(joue ? 'stop' : 'lecture', 'plein'); } } };
-async function ecouter(s, relancer = false) {
+const marquer = () => { for (const e of $$('.son[data-son]')) { const joue = e.dataset.son === ecoute?.cle; if (e.classList.toggle('joue', joue) || e.dataset.joue) { e.dataset.joue = joue ? 1 : ''; $('.ic', e).outerHTML = icone(joue ? 'stop' : 'lecture', 'plein'); } } };
+export async function ecouter(s, relancer = false) {
   const meme = ecoute?.cle === s.cle; arreter(); if (meme && !relancer) return; const moi = demande, libre = { id: 'libre', libre: true, son: s.cle }; let duree;
   moteur.reveiller();
   if (s.integre) {
@@ -57,14 +58,14 @@ async function ecouter(s, relancer = false) {
 
 /* ---------- ajout ---------- */
 /** Met un son dans le channel rack : à la place de celui d'un canal, dont les notes et les réglages restent, ou en plus. */
-async function placer(s, canal = null) {
+export async function placer(s, canal = null, dire = true) {
   const avant = canal?.nom;
   try {
     if (!s.integre) { const { octets } = await charger(s); await ajouterSon(octets, s.nom, { remplacer: canal, couleur: s.couleur }); }
     else if (canal) { if (nomAutomatique(canal)) { canal.nom = t(s.integre.nom); canal.couleur = s.integre.couleur; } canal.son = s.integre.id; valider('canaux', 'canal'); }
     else { const c = nouveauCanal(s.integre.id); etat.projet.canaux.push(c); etat.canal = c.id; valider('canaux', 'canal'); }
   } catch (e) { console.info(e); avis(t('Son illisible : {nom}', { nom: s.nom })); return false; }
-  avis(canal ? t('« {avant} » remplacé par « {nom} »', { avant, nom: s.nom }) : t('« {nom} » ajouté au channel rack', { nom: s.nom })); return true;
+  if (dire) avis(canal ? t('« {avant} » remplacé par « {nom} »', { avant, nom: s.nom }) : t('« {nom} » ajouté au channel rack', { nom: s.nom })); return true;
 }
 async function ajouter(s, bouton) {
   const canal = remplace; if (!(await placer(s, canal))) return;
@@ -72,32 +73,30 @@ async function ajouter(s, bouton) {
   bouton.innerHTML = icone('coche'); setTimeout(() => { bouton.innerHTML = icone('plus'); }, 1200);
 }
 
-/* ---------- glisser un son vers le channel rack ---------- */
+/* ---------- glisser un son vers le channel rack ou la playlist ---------- */
 const sonDe = (cle) => [...integres(), ...visibles].find((x) => x.cle === cle);
-/** Lâché sur une ligne, le son la remplace ; ailleurs dans le channel rack, il s'ajoute. */
-function glisserSon(e) {
-  const l = e.target.closest('.son'); if (!l || e.button || e.pointerType === 'touch' || e.target.closest('.ajouter')) return;
-  const s = sonDe(l.dataset.son), racine = document.documentElement, x0 = e.clientX, y0 = e.clientY; let g = null, x = x0, y = y0;
-  const commencer = () => {
-    g = { avant: etatPanneaux().ouverts, cible: undefined, action: creer('small', {}), attente: 0 }; arreter(); cacherBulle(); g.image = creer('div', { class: 'glisse son-glisse', style: `--c:${s.couleur}` }, creer('span', {}, s.nom), g.action); document.body.append(g.image);
-    const { places } = etatPanneaux(); if (places.rack.lieu === 'libre' || places.rack.lieu !== places.biblio.lieu) ouvrir('rack'); // sinon il prendrait la place de la bibliothèque : on l'ouvre en passant sur son bouton
-    racine.classList.add('deplace'); racine.setPointerCapture(e.pointerId); g.defile = setInterval(() => { const z = $('#rack'), r = z.getBoundingClientRect(); if (!ouvert('rack') || x < r.left || x > r.right || y < r.top || y > r.bottom) return; const d = y > r.bottom - 34 ? 9 : y < r.top + 34 ? -9 : 0; if (d) { z.scrollTop += d; viser(); } }, 25);
-  };
-  /** cible : un canal à remplacer, nul pour ajouter, indéfinie en dehors du channel rack. */
-  const viser = () => {
-    const sous = document.elementFromPoint(x, y), bouton = sous?.closest('#pied [data-onglet=rack]'), ligneRack = sous?.closest('#rack .rangee'); g.cible = ligneRack ? etat.projet.canaux.find((c) => c.id === ligneRack.dataset.canal) : bouton || sous?.closest('#panneau-rack') ? null : undefined;
-    if (bouton && !ouvert('rack')) g.attente ||= setTimeout(() => ouvrir('rack'), 350); else { clearTimeout(g.attente); g.attente = 0; }
-    $$('#rack .cible').forEach((r) => r.classList.remove('cible')); (ligneRack ?? (g.cible === null ? $('#rack .ajout') : null))?.classList.add('cible');
-    g.action.textContent = g.cible ? t('Remplacer « {nom} »', { nom: g.cible.nom }) : g.cible === null ? t('Ajouter au channel rack') : ''; g.image.classList.toggle('ailleurs', g.cible === undefined); g.image.style.transform = `translate(${Math.min(x + 14, innerWidth - g.image.offsetWidth - 8)}px, ${Math.min(y + 12, innerHeight - g.image.offsetHeight - 8)}px)`;
-  };
-  const bouger = (a) => { x = a.clientX; y = a.clientY; if (!g) { if (Math.hypot(x - x0, y - y0) < 6) return; commencer(); } viser(); };
-  const finir = (garde) => {
-    for (const [n, f] of ecoutes) removeEventListener(n, f, true); if (!g) return; clearInterval(g.defile); clearTimeout(g.attente); g.image.remove(); racine.classList.remove('deplace'); if (racine.hasPointerCapture(e.pointerId)) racine.releasePointerCapture(e.pointerId); $$('#rack .cible').forEach((r) => r.classList.remove('cible')); sansClic();
-    if (garde && g.cible !== undefined) placer(s, g.cible); else retablir(g.avant);
-  };
-  const ecoutes = [['pointermove', bouger], ['pointerup', () => finir(true)], ['pointercancel', () => finir(false)], ['blur', (a) => { if (a.target === window) finir(false); }], ['keydown', (a) => { if (g && a.key === 'Escape') { a.preventDefault(); a.stopPropagation(); finir(false); } }]];
-  for (const [n, f] of ecoutes) addEventListener(n, f, true);
+/** Un son intégré, tel que la liste le décrit. */
+export const enSon = (s) => ({ cle: s.id, integre: s, nom: t(s.nom), couleur: s.couleur });
+/** Dans le channel rack il remplace une ligne ou s'ajoute ; un fichier audio se pose aussi directement sur une piste. */
+export function glisserSon(e, s, panneau) {
+  if (e.button || e.target.closest('.ajouter')) return; let avant, cible = null; const sons = s.integre ? null : { noms: [s.nom], couleur: s.couleur, duree: MESURE };
+  tenir(e, {
+    nom: s.nom, couleur: s.couleur, commencer: () => { avant = etatPanneaux().ouverts; arreter(); preparerRack(panneau); if (sons) charger(s).then((m) => { sons.duree = m.tampon.duration * vitesse(); }, () => {}); },
+    viser: (x, y) => { cible = viserSon(x, y, sons); return cible?.texte ?? ''; }, annuler: () => { demarquer(); retablir(avant); },
+    finir: () => { demarquer(); if (!cible) return retablir(avant); if (cible.genre === 'piste') { retablir(avant); return poserSurPiste(s, cible); } placer(s, cible.canal ?? null); },
+  });
 }
+async function poserSurPiste(s, cible) { try { const { octets } = await charger(s); actions.poserAudio([{ cle: await garderSon(octets, s.nom), nom: s.nom, couleur: s.couleur }], cible); } catch (e) { console.info(e); avis(t('Son illisible : {nom}', { nom: s.nom })); } }
+
+/* ---------- drum packs ---------- */
+const REFUS = { format: 'Choisis un dossier ou un fichier .zip.', vide: 'Aucun fichier audio dans ce pack.', protege: 'Ce fichier .zip est protégé par un mot de passe.', illisible: 'Ce pack n’a pas pu être lu.' };
+/** Range un pack qui vient d'être importé et montre ses sons. */
+function recevoirPack(r) {
+  if (!r) return; if (r.erreur) return void avis(t(REFUS[r.erreur] ?? REFUS.illisible)); lu = true; ranger(r.liste); const d = dossiers.find((x) => x.dossier === r.pack); source = `${r.pack}|${d.nom}`; if (caches.delete(source) && preferences.packsCaches) { preferences.packsCaches = [...caches]; garderPreferences(); trier(); }
+  rayon = style = ''; cherche = $('#cherche-sons').value = ''; montres = PAGE; ouvrir('biblio'); dessinerBibliotheque(); avis(t('« {nom} » ajouté : {n} sons', { nom: d.nom, n: d.fichiers.length }));
+}
+export async function importerPack(zip) { try { recevoirPack(await biblio?.importerPack({ titre: t('Importer un drum pack'), genre: t('Fichier .zip'), zip })); } catch (e) { console.error(e); avis(t(REFUS.illisible)); } }
+export async function deposerPacks(liste) { for (const f of liste) try { recevoirPack(await biblio?.packDepose(f)); } catch (e) { console.error(e); avis(t(REFUS.illisible)); } }
 
 /* ---------- affichage ---------- */
 function ligne(s) {
@@ -153,10 +152,11 @@ export function installerBibliotheque(m, a) {
   const champ = $('#cherche-sons'); champ.addEventListener('input', () => { if (champ.value && !cherche) rayon = ''; cherche = champ.value; montres = PAGE; dessinerBibliotheque(); $('#sons').scrollTop = 0; });
   champ.addEventListener('keydown', (e) => { if (e.key === 'Escape') { champ.value = ''; champ.dispatchEvent(new Event('input')); champ.blur(); } if (e.key === 'ArrowDown') { e.preventDefault(); $('#sons .ecouter')?.focus(); } });
   $('#source-sons').addEventListener('change', (e) => { source = e.target.value; if (source && source !== NEXUS) rayon = ''; montres = PAGE; dessinerBibliotheque(); e.target.blur(); });
-  $('#importer-son').addEventListener('click', () => { const i = $('#fichiers-audio'), canal = remplace; i.multiple = !canal; i.value = ''; i.onchange = async () => { if (await importer([...i.files], canal)) ouvrir('rack'); }; i.click(); });
+  const importerFichiers = () => { const i = $('#fichiers-audio'), canal = remplace; i.multiple = !canal; i.value = ''; i.onchange = async () => { if (await importer([...i.files], canal)) ouvrir('rack'); }; i.click(); };
+  $('#importer-son').addEventListener('click', (e) => menu(e.currentTarget, [{ nom: t('Un drum pack (dossier)…'), faire: () => importerPack(false) }, { nom: t('Un drum pack (.zip)…'), faire: () => importerPack(true) }, '-', { nom: t('Un fichier audio…'), faire: importerFichiers }]));
   $('#dossiers-sons').addEventListener('click', (e) => menu(e.currentTarget, [{ nom: t('Choisir les packs…'), faire: ouvrirPacks }, { nom: t('Ajouter un dossier de sons…'), faire: ajouterDossier }, dossiers.length ? '-' : null, ...dossiers.map((d) => ({ nom: t('Retirer « {nom} » de la liste', { nom: d.nom }), faire: () => relire(biblio.retirer(d.dossier)) }))]));
   $('#genre-sons').addEventListener('change', (e) => { rayon = e.target.value; montres = PAGE; dessinerBibliotheque(); $('#sons').scrollTop = 0; e.target.blur(); });
-  $('#sons').addEventListener('pointerdown', glisserSon);
+  $('#sons').addEventListener('pointerdown', (e) => { const l = e.target.closest('.son'); if (l) glisserSon(e, sonDe(l.dataset.son), 'biblio'); });
   $('#sons').addEventListener('keydown', (e) => { // flèches : passer d'un son à l'autre en les écoutant
     const pas = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!pas || !e.target.closest('.son')) return; e.preventDefault(); e.stopPropagation();
     const l = $$('#sons .ecouter'), colonnes = Math.max(1, getComputedStyle($('#sons')).gridTemplateColumns.split(' ').length), i = l.indexOf($('.ecouter', e.target.closest('.son'))) + pas * (/Down|Up/.test(e.key) ? colonnes : 1), b = l[i]; if (!b) return;

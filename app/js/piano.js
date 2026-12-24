@@ -1,25 +1,27 @@
 // Piano roll : les notes d'un son dans le motif ouvert.
-import { etat, quand, signaler, valider, motifActif, canalActif, notesDe, longueur, changerMesures, borne, nomNote, PAS, TEMPS, MESURE, RACINE, TOUCHE_MIN, TOUCHE_MAX, MESURES_MAX } from './modele.js';
+import { etat, quand, signaler, valider, motifActif, canalActif, notesDe, longueur, changerMesures, borne, nomNote, arrondi, vitesse, PAS, TEMPS, MESURE, RACINE, TOUCHE_MIN, TOUCHE_MAX, MESURES_MAX } from './modele.js';
 import { t as tr } from './langue.js';
 import { $, creer, icone, teinte, trajet } from './ui.js';
-import { Toile, ecartLisible, boiteRonde, dessinerRegle } from './toile.js';
+import { Toile, grilleAuto, ecartLisible, dessinerGrille, boiteRonde, dessinerRegle } from './toile.js';
+import { C, encre, melange } from './theme.js';
+import { touchesTenues } from './jeu.js';
 
-const CLAVIER = 66, REGLE = 26, FORCE = 72, NOIRES = new Set([1, 3, 6, 8, 10]);
+const CLAVIER = 66, REGLE = 26, FORCE = 72, LIBRE = 1 / 64, SEUIL = 44, PX_MAX = 300, NOIRES = new Set([1, 3, 6, 8, 10]);
 export const OUTILS = [['crayon', 'Crayon', 'P'], ['selection', 'Sélection', 'E'], ['gomme', 'Gomme', 'D'], ['couper', 'Couper', 'C']];
-const GRILLES = [[96, '1/4'], [48, '1/8'], [24, '1/16 (pas)'], [12, '1/32'], [32, '1/8 triolet'], [16, '1/16 triolet'], [1, 'Libre']];
+const GRILLES = [['auto', 'Auto'], [96, '1/4'], [48, '1/8'], [24, '1/16 (pas)'], [12, '1/32'], [6, '1/64'], [32, '1/8 triolet'], [16, '1/16 triolet'], [LIBRE, 'Libre']];
 const GAMMES = { '': ['Aucune', null], majeur: ['Majeure', [0, 2, 4, 5, 7, 9, 11]], mineur: ['Mineure', [0, 2, 3, 5, 7, 8, 10]], harmo: ['Mineure harmonique', [0, 2, 3, 5, 7, 8, 11]], pentamaj: ['Pentatonique majeure', [0, 2, 4, 7, 9]], pentamin: ['Pentatonique mineure', [0, 3, 5, 7, 10]], blues: ['Blues', [0, 3, 5, 6, 7, 10]], dorien: ['Dorien', [0, 2, 3, 5, 7, 9, 10]] };
 const ACCORDS = { '': ['Note seule', [0]], gamme: ['De la gamme', null], maj: ['Majeur', [0, 4, 7]], min: ['Mineur', [0, 3, 7]], sept: ['Septième', [0, 4, 7, 10]], maj7: ['Majeur 7', [0, 4, 7, 11]], min7: ['Mineur 7', [0, 3, 7, 10]], sus2: ['Sus 2', [0, 2, 7]], sus4: ['Sus 4', [0, 5, 7]], dim: ['Diminué', [0, 3, 6]], quinte: ['Quinte', [0, 7]] };
 const TONIQUES = ['Do (C)', 'Do# (C#)', 'Ré (D)', 'Ré# (D#)', 'Mi (E)', 'Fa (F)', 'Fa# (F#)', 'Sol (G)', 'Sol# (G#)', 'La (A)', 'La# (A#)', 'Si (B)'];
 
 export class Piano {
   constructor(moteur) {
-    this.moteur = moteur; this.px = .5; this.hl = 17; this.outil = 'crayon'; this.grille = 24; this.tonique = 0; this.gamme = ''; this.accord = ''; this.fantomes = true;
+    this.moteur = moteur; this.px = .5; this.hl = 17; this.outil = 'crayon'; this.grille = 'auto'; this.tonique = 0; this.gamme = ''; this.accord = ''; this.fantomes = true;
     this.choix = new Set(); this.duree = PAS; this.v = .8; this.geste = null; this.presse = []; this.survol = null; this.cadre = ''; this.zoomLibre = false;
     this.vue = new Toile($('#toile-piano'), (x, l, h) => this.dessiner(x, l, h)); this.tete = $('#toile-piano .tete');
     this.vue.quandTaille = () => { if (!this.zoomLibre) this.cadrer(); };
     quand('projet canal motif', () => { this.choix.clear(); this.cadre = ''; this.zoomLibre = false; this.cadrer(); this.vue.invalider(); });
     quand('notes canaux mesures', () => { this.choix = new Set([...this.choix].filter((n) => this.notes.includes(n))); if (!this.zoomLibre) this.cadrer(true); this.vue.invalider(); });
-    this.reglages(); this.brancher();
+    quand('theme touches', () => this.vue.invalider()); this.reglages(); this.brancher();
   }
   get canal() { return canalActif(); }
   get motif() { return motifActif(); }
@@ -28,8 +30,10 @@ export class Piano {
   y(k) { return REGLE + (TOUCHE_MAX - k) * this.hl - this.vue.sy; }
   t(x) { return (x - CLAVIER + this.vue.sx) / this.px; }
   k(y) { return borne(TOUCHE_MAX - Math.floor((y - REGLE + this.vue.sy) / this.hl), TOUCHE_MIN, TOUCHE_MAX); }
-  caler(t, g = this.grille) { return Math.round(t / g) * g; }
-  sousCaler(t, g = this.grille) { return Math.floor(t / g + 1e-6) * g; }
+  /** Écart sur lequel se calent les notes. En automatique : le pas, puis plus fin dès qu'on zoome. */
+  get pasGrille() { return this.grille !== 'auto' ? this.grille : this.zoomLibre ? grilleAuto(this.px, SEUIL, PAS) : PAS; }
+  caler(t, g = this.pasGrille) { return Math.round(t / g) * g; }
+  sousCaler(t, g = this.pasGrille) { return Math.floor(t / g + 1e-6) * g; }
 
   /** Montre tout le motif et centre la vue sur ses notes. */
   cadrer(largeurSeule) {
@@ -46,17 +50,18 @@ export class Piano {
   textes() { // outils et listes, dans la langue choisie
     $('#outils-notes').replaceChildren(...OUTILS.map(([id, nom, l]) => creer('button', { role: 'radio', 'data-outil': id, 'aria-label': tr(nom), 'data-aide': `${tr(nom)} (${l})`, html: icone(id), onclick: () => this.choisirOutil(id) })));
     this.choisirOutil(this.outil);
-    const liste = (sel, options, champ, nombre) => { const s = $(sel); s.replaceChildren(...options.map(([v, n]) => creer('option', { value: v }, tr(n)))); s.value = this[champ]; s.onchange = () => { this[champ] = nombre ? +s.value : s.value; if (champ === 'gamme' || champ === 'tonique') { $('#tonique').hidden = !this.gamme; $('#accord option[value=gamme]').disabled = !this.gamme; if (!this.gamme && this.accord === 'gamme') $('#accord').value = this.accord = ''; } this.vue.invalider(); s.blur(); }; };
+    const liste = (sel, options, champ, nombre) => { const s = $(sel); s.replaceChildren(...options.map(([v, n]) => creer('option', { value: v }, tr(n)))); s.value = this[champ]; s.onchange = () => { this[champ] = nombre && s.value !== 'auto' ? +s.value : s.value; if (champ === 'gamme' || champ === 'tonique') { $('#tonique').hidden = !this.gamme; $('#accord option[value=gamme]').disabled = !this.gamme; if (!this.gamme && this.accord === 'gamme') $('#accord').value = this.accord = ''; } this.vue.invalider(); s.blur(); }; };
     liste('#grille-piano', GRILLES, 'grille', true); liste('#tonique', TONIQUES.map((n, i) => [i, n]), 'tonique', true); liste('#gamme', Object.entries(GAMMES).map(([v, [n]]) => [v, n]), 'gamme'); liste('#accord', Object.entries(ACCORDS).map(([v, [n]]) => [v, n]), 'accord');
     $('#tonique').hidden = !this.gamme; $('#accord option[value=gamme]').disabled = !this.gamme;
   }
   reglages() {
     this.textes(); quand('langue', () => { this.textes(); this.vue.invalider(); });
     $('#fantomes').addEventListener('click', (e) => { this.fantomes = !this.fantomes; e.currentTarget.setAttribute('aria-pressed', this.fantomes); this.vue.invalider(); });
-    $('#zoom-piano').addEventListener('click', (e) => { const z = e.target.closest('[data-z]')?.dataset.z; if (z) this.zoomer(z > 0 ? 1.35 : 1 / 1.35); });
+    $('#zoom-piano').addEventListener('click', (e) => { const z = e.target.closest('[data-z]')?.dataset.z; if (z === '0') this.toutVoir(); else if (z) this.zoomer(z > 0 ? 1.6 : 1 / 1.6); });
   }
   choisirOutil(id) { this.outil = id; for (const b of $('#outils-notes').children) b.setAttribute('aria-checked', b.dataset.outil === id); this.vue.toile.style.cursor = ''; signaler('aide'); }
-  zoomer(f, x = this.vue.l / 2) { const t = this.t(x); this.zoomLibre = true; this.px = borne(this.px * f, .06, 6); this.etendre(); this.vue.zone.scrollLeft = CLAVIER + t * this.px - x; this.vue.invalider(true); }
+  zoomer(f, x = this.vue.l / 2) { const t = this.t(x); this.zoomLibre = true; this.px = borne(this.px * f, .06, Math.min(PX_MAX, 1.5e7 / (longueur(this.motif) + 2 * MESURE))); this.etendre(); this.vue.zone.scrollLeft = CLAVIER + t * this.px - x; this.cleSurvol = null; this.survol = null; this.vue.invalider(true); }
+  toutVoir() { this.zoomLibre = false; this.cadre = ''; this.cadrer(); this.vue.invalider(true); }
 
   dansGamme(k) { const g = GAMMES[this.gamme][1]; return !g || g.includes((k - this.tonique + 120) % 12); }
   versGamme(k) { for (let e = 0; e < 7; e++) { if (this.dansGamme(k - e)) return k - e; if (this.dansGamme(k + e)) return k + e; } return k; }
@@ -81,7 +86,7 @@ export class Piano {
     c.addEventListener('pointerup', () => this.relacher()); c.addEventListener('pointercancel', () => this.relacher());
     c.addEventListener('pointerleave', () => { this.survol = null; this.vue.invalider(); });
     c.addEventListener('wheel', (e) => {
-      if (e.ctrlKey) { e.preventDefault(); this.zoomer(e.deltaY < 0 ? 1.18 : 1 / 1.18, this.vue.point(e).x); }
+      if (e.ctrlKey) { e.preventDefault(); this.zoomer(Math.exp(borne(-e.deltaY, -240, 240) * .0028), this.vue.point(e).x); }
       else if (e.altKey) { e.preventDefault(); const p = this.vue.point(e), k = this.k(p.y); this.hl = borne(this.hl + (e.deltaY < 0 ? 1.5 : -1.5), 9, 32); this.etendre(); this.vue.zone.scrollTop = REGLE + (TOUCHE_MAX - k + .5) * this.hl - p.y; this.vue.invalider(); }
     }, { passive: false });
   }
@@ -116,7 +121,7 @@ export class Piano {
   bouger(e) {
     const p = this.vue.point(e), g = this.geste;
     if (!g) return this.survoler(p, e);
-    const libre = e.altKey ? 1 : this.grille;
+    const libre = e.altKey ? LIBRE : this.pasGrille;
     if (g.type === 'tete') this.moteur.placer(borne(this.caler(this.t(p.x), libre), 0, longueur(this.motif) - 1));
     else if (g.type === 'force') { trajet(g.p ?? p, p, (q) => this.doser(q)); g.p = p; }
     else if (g.type === 'clavier') { const k = this.k(p.y); if (k !== g.k) { g.k = k; this.jouer([k], true); this.vue.invalider(); } }
@@ -158,7 +163,7 @@ export class Piano {
   /** Une note posée après la fin allonge le motif jusqu'à la mesure suivante. */
   allonger() { const f = Math.max(0, ...this.notes.filter((n) => this.choix.has(n)).map((n) => n.t + 1)), m = this.motif; if (f > longueur(m) && m.mesures < MESURES_MAX) { changerMesures(m, Math.ceil(f / MESURE)); this.etendre(); signaler('longueur'); } }
   effacerSous(p) { const n = this.sous(p); if (n) { this.notes.splice(this.notes.indexOf(n), 1); this.choix.delete(n); this.vue.invalider(); } }
-  trancher(n, p, libre) { const t = this.caler(this.t(p.x), libre ? 1 : this.grille); if (t <= n.t || t >= n.t + n.d) return; this.notes.push({ ...n, t, d: n.t + n.d - t }); n.d = t - n.t; valider('notes'); }
+  trancher(n, p, libre) { const t = this.caler(this.t(p.x), libre ? LIBRE : this.pasGrille); if (t <= n.t || t >= n.t + n.d) return; this.notes.push({ ...n, t, d: n.t + n.d - t }); n.d = t - n.t; valider('notes'); }
   doser(p) {
     const v = borne(1 - (p.y - (this.vue.h - FORCE) - 8) / (FORCE - 16), .02, 1), proches = this.notes.filter((n) => Math.abs(this.x(n.t) + 3 - p.x) < 8);
     if (!proches.length) return;
@@ -176,9 +181,9 @@ export class Piano {
     if (nom === 'copier' || nom === 'couper') { const t0 = this.sousCaler(Math.min(...vise.map((n) => n.t)), TEMPS); Piano.presse = vise.map((n) => ({ ...n, t: n.t - t0 })); if (nom === 'copier') return true; }
     if (nom === 'effacer' || nom === 'couper') { this.motif.notes[this.canal.id] = dep.filter((n) => !this.choix.has(n)); this.choix.clear(); }
     if (nom === 'dupliquer') { const a = Math.min(...vise.map((n) => n.t)), b = Math.max(...vise.map((n) => n.t + n.d)), e = Math.max(TEMPS, Math.ceil((b - this.sousCaler(a, TEMPS)) / TEMPS) * TEMPS), c = vise.map((n) => ({ ...n, t: n.t + e })); dep.push(...c); this.choix = new Set(c); this.allonger(); }
-    if (nom === 'quantifier') for (const n of vise) n.t = this.caler(n.t, this.grille === 1 ? PAS : this.grille);
+    if (nom === 'quantifier') for (const n of vise) n.t = this.caler(n.t, this.pasGrille === LIBRE ? PAS : this.pasGrille);
     if (nom === 'monter') { const ks = vise.map((n) => n.k), d = borne(val, TOUCHE_MIN - Math.min(...ks), TOUCHE_MAX - Math.max(...ks)); for (const n of vise) n.k += d; if (d) this.jouer(vise.filter((n) => n.t === vise[0].t).slice(0, 6).map((n) => n.k)); this.presse = []; }
-    if (nom === 'avancer') { const d = Math.max(val * this.grille, -Math.min(...vise.map((n) => n.t))); for (const n of vise) n.t += d; this.allonger(); }
+    if (nom === 'avancer') { const d = Math.max(val * this.pasGrille, -Math.min(...vise.map((n) => n.t))); for (const n of vise) n.t = arrondi(n.t + d); this.allonger(); }
     valider('notes', 'mesures'); return true;
   }
 
@@ -188,39 +193,39 @@ export class Piano {
     x.save(); x.beginPath(); x.rect(CLAVIER, REGLE, l - CLAVIER, bas - REGLE); x.clip();
     for (let k = this.k(REGLE); k >= TOUCHE_MIN; k--) {
       const y = this.y(k); if (y > bas) break; const g = this.gamme, d = this.dansGamme(k);
-      x.fillStyle = g ? (d ? ((k - this.tonique + 120) % 12 === 0 ? '#2A2D38' : '#22242C') : '#15161B') : NOIRES.has(k % 12) ? '#17181E' : '#1F2128'; x.fillRect(CLAVIER, y, l, this.hl);
-      x.fillStyle = k % 12 === 0 ? 'rgba(255,255,255,.13)' : 'rgba(0,0,0,.28)'; x.fillRect(CLAVIER, y + this.hl - 1, l, 1);
-      if (this.ligne === k) { x.fillStyle = 'rgba(255,255,255,.04)'; x.fillRect(CLAVIER, y, l, this.hl); }
+      x.fillStyle = g ? (d ? ((k - this.tonique + 120) % 12 === 0 ? melange(c.couleur, C.rangA, .16) : C.rangA) : C.clair ? C.creux : C.fond) : NOIRES.has(k % 12) ? (C.clair ? melange('#000000', C.rangB, .045) : melange('#000000', C.rangB, .24)) : C.rangA; x.fillRect(CLAVIER, y, l, this.hl);
+      x.fillStyle = encre(k % 12 === 0 ? .14 : .045); x.fillRect(CLAVIER, y + this.hl - 1, l, 1);
+      if (this.ligne === k) { x.fillStyle = encre(.04); x.fillRect(CLAVIER, y, l, this.hl); }
     }
-    const e = ecartLisible(this.grille === 1 ? PAS : this.grille, this.px); const lignes = (y0, y1) => { for (let t = Math.floor(this.vue.sx / this.px / e) * e; ; t += e) { const X = this.x(t); if (X > l) break; x.fillStyle = t % MESURE === 0 ? 'rgba(255,255,255,.22)' : t % TEMPS === 0 ? 'rgba(255,255,255,.11)' : 'rgba(255,255,255,.045)'; x.fillRect(Math.round(X), y0, 1, y1 - y0); } };
+    const ecart = this.grille === 'auto' ? Math.min(this.pasGrille, grilleAuto(this.px, 14, PAS)) : this.grille, lignes = (haut, y1) => dessinerGrille(x, { ecart: ecartLisible(ecart, this.px, this.pasGrille === LIBRE ? 14 : 8), px: this.px, X: (t) => this.x(t), de: this.vue.sx / this.px, l, haut, bas: y1, fort: 1e9 });
     lignes(REGLE, bas);
-    if (this.fantomes) for (const a of etat.projet.canaux) if (a !== c) for (const n of m.notes[a.id] ?? []) { const X = this.x(n.t), L = n.d * this.px, y = this.y(n.k); if (X > l || X + L < CLAVIER || y > bas || y < REGLE - this.hl || n.t >= fin) continue; x.fillStyle = teinte(a.couleur, .24, '#2B2D35'); boiteRonde(x, X + 1, y + 2, L - 2, this.hl - 5, 3); x.fill(); }
+    if (this.fantomes) for (const a of etat.projet.canaux) if (a !== c) for (const n of m.notes[a.id] ?? []) { const X = this.x(n.t), L = n.d * this.px, y = this.y(n.k); if (X > l || X + L < CLAVIER || y > bas || y < REGLE - this.hl || n.t >= fin) continue; x.fillStyle = teinte(a.couleur, .26, C.releve); boiteRonde(x, X + 1, y + 2, L - 2, this.hl - 5, 3); x.fill(); }
     const s = this.survol; if (s && !this.geste) for (const k of this.hauteurs(s.k)) { x.fillStyle = teinte(c.couleur, .38); boiteRonde(x, this.x(s.t) + 1, this.y(k) + 1, this.duree * this.px - 2, this.hl - 3, 4); x.fill(); }
     x.font = `650 ${Math.min(11, this.hl - 6)}px ${police}`; x.textBaseline = 'middle';
     for (const n of [...this.notes].sort((a, b) => this.choix.has(a) - this.choix.has(b))) {
       const X = this.x(n.t), L = Math.max(4, n.d * this.px - 1), y = this.y(n.k); if (X > l || X + L < CLAVIER || y > bas || y < REGLE - this.hl) continue; const pris = this.choix.has(n);
-      x.fillStyle = teinte(c.couleur, .5 + .5 * n.v); boiteRonde(x, X + .5, y + 1, L, this.hl - 3, 4); x.fill();
-      if (pris) { x.lineWidth = 2; x.strokeStyle = '#fff'; x.stroke(); }
-      if (L > 30 && this.hl > 13) { x.fillStyle = 'rgba(0,0,0,.72)'; x.save(); x.beginPath(); x.rect(X, y, L - 5, this.hl); x.clip(); x.fillText(nomNote(n.k), X + 6, y + this.hl / 2); x.restore(); }
+      const a = Math.max(X, -30), b = Math.min(X + L, l + 30); x.fillStyle = teinte(c.couleur, .5 + .5 * n.v); boiteRonde(x, a + .5, y + 1, b - a, this.hl - 3, 3.5); x.fill();
+      if (pris) { x.lineWidth = 2; x.strokeStyle = C.accent; x.stroke(); }
+      if (L > 30 && this.hl > 13) { x.fillStyle = 'rgba(0,0,0,.66)'; x.save(); x.beginPath(); x.rect(X, y, L - 5, this.hl); x.clip(); x.fillText(nomNote(n.k), Math.max(X, CLAVIER) + 6, y + this.hl / 2); x.restore(); }
     }
-    const F = this.x(fin); if (F < l) { x.fillStyle = 'rgba(8,9,12,.62)'; x.fillRect(F, REGLE, l - F, bas); x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(Math.round(F), REGLE, 1, bas); }
-    const g = this.geste; if (g?.type === 'cadre') { const a = this.x(g.a.t), b = this.x(g.b.t), y0 = g.a.y - this.vue.sy, y1 = g.b.y - this.vue.sy; x.fillStyle = 'rgba(255,255,255,.08)'; x.fillRect(a, y0, b - a, y1 - y0); x.strokeStyle = 'rgba(255,255,255,.7)'; x.lineWidth = 1; x.strokeRect(a, y0, b - a, y1 - y0); }
+    const F = this.x(fin); if (F < l) { x.fillStyle = C.clair ? 'rgba(120,120,128,.24)' : 'rgba(0,0,0,.45)'; x.fillRect(F, REGLE, l - F, bas); x.fillStyle = encre(.3); x.fillRect(Math.round(F), REGLE, 1, bas); }
+    const g = this.geste; if (g?.type === 'cadre') { const a = this.x(g.a.t), b = this.x(g.b.t), y0 = g.a.y - this.vue.sy, y1 = g.b.y - this.vue.sy; x.fillStyle = encre(.08); x.fillRect(a, y0, b - a, y1 - y0); x.strokeStyle = encre(.6); x.lineWidth = 1; x.strokeRect(a, y0, b - a, y1 - y0); }
     x.restore();
     // force des notes
-    x.fillStyle = '#131419'; x.fillRect(0, bas, l, FORCE); x.save(); x.beginPath(); x.rect(CLAVIER, bas, l, FORCE); x.clip(); lignes(bas, h);
+    x.fillStyle = C.rangB; x.fillRect(0, bas, l, FORCE); x.save(); x.beginPath(); x.rect(CLAVIER, bas, l, FORCE); x.clip(); lignes(bas, h);
     for (const n of this.notes) { const X = this.x(n.t), H = (FORCE - 16) * n.v; if (X > l || X < CLAVIER - 8 || n.t >= fin) continue; const f = !this.choix.size || this.choix.has(n); x.fillStyle = teinte(c.couleur, f ? .95 : .35); x.fillRect(X + 1, h - 8 - H, 3, H); x.beginPath(); x.arc(X + 2.5, h - 8 - H, 4, 0, 7); x.fill(); }
-    x.restore(); x.fillStyle = 'rgba(255,255,255,.14)'; x.fillRect(0, bas, l, 1); x.fillStyle = '#A1A1AA'; x.font = `600 11.5px ${police}`; x.fillText(tr('Force'), 12, bas + 16);
+    x.restore(); x.fillStyle = encre(.12); x.fillRect(0, bas, l, 1); x.fillStyle = C.pale; x.font = `600 11.5px ${police}`; x.fillText(tr('Force'), 12, bas + 16);
     // clavier
-    x.save(); x.beginPath(); x.rect(0, REGLE, CLAVIER, bas - REGLE); x.clip(); const tenue = g?.type === 'clavier' ? g.k : this.ligne;
+    x.save(); x.beginPath(); x.rect(0, REGLE, CLAVIER, bas - REGLE); x.clip(); const jouees = touchesTenues(), presse = (k) => k === (g?.type === 'clavier' ? g.k : this.ligne) || jouees.has(k), blanche = C.clair ? '#FFFFFF' : '#E6E6E9', sombre = C.clair ? '#3A3A3E' : '#2B2B2F';
     for (let k = this.k(REGLE); k >= TOUCHE_MIN; k--) {
       const y = this.y(k); if (y > bas) break; const noire = NOIRES.has(k % 12);
-      x.fillStyle = k === tenue ? c.couleur : noire ? '#26272E' : '#E9E9EC'; x.fillRect(0, y, noire ? CLAVIER - 22 : CLAVIER, this.hl); if (noire) { x.fillStyle = k === tenue ? c.couleur : '#E9E9EC'; x.fillRect(CLAVIER - 22, y, 22, this.hl); }
-      x.fillStyle = 'rgba(0,0,0,.25)'; if (!noire || true) x.fillRect(noire ? CLAVIER - 22 : 0, noire ? y + this.hl / 2 : y + this.hl - 1, CLAVIER, [4, 11].includes(k % 12) || noire ? 1 : 0); if (k % 12 === 0 || k % 12 === 5) x.fillRect(0, y + this.hl - 1, CLAVIER, 1);
-      if (k % 12 === 0 || k === tenue) { x.fillStyle = noire && k !== tenue ? '#fff' : '#17181D'; x.font = `650 ${Math.min(11, this.hl - 5)}px ${police}`; x.textAlign = 'right'; x.fillText(nomNote(k), noire ? CLAVIER - 28 : CLAVIER - 7, y + this.hl / 2 + .5); x.textAlign = 'left'; }
+      x.fillStyle = presse(k) ? c.couleur : noire ? sombre : blanche; x.fillRect(0, y, noire ? CLAVIER - 22 : CLAVIER, this.hl); if (noire) { x.fillStyle = presse(k) ? c.couleur : blanche; x.fillRect(CLAVIER - 22, y, 22, this.hl); }
+      x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(noire ? CLAVIER - 22 : 0, noire ? y + this.hl / 2 : y + this.hl - 1, CLAVIER, [4, 11].includes(k % 12) || noire ? 1 : 0); if (k % 12 === 0 || k % 12 === 5) x.fillRect(0, y + this.hl - 1, CLAVIER, 1);
+      if (k % 12 === 0 || presse(k)) { x.fillStyle = '#17181D'; x.font = `650 ${Math.min(11, this.hl - 5)}px ${police}`; x.textAlign = 'right'; x.fillText(nomNote(k), noire ? CLAVIER - 28 : CLAVIER - 7, y + this.hl / 2 + .5); x.textAlign = 'left'; }
     }
     x.restore();
-    x.fillStyle = '#17181D'; x.fillRect(0, 0, l, REGLE); dessinerRegle(x, { gauche: CLAVIER, haut: 0, hauteur: REGLE, l, px: this.px, sx: this.vue.sx, limite: fin }); x.fillStyle = 'rgba(255,255,255,.14)'; x.fillRect(0, REGLE - 1, l, 1);
-    if (!this.notes.length && !s) { x.fillStyle = '#A1A1AA'; x.font = `500 14px ${police}`; x.textAlign = 'center'; x.fillText(tr('Clique dans la grille pour poser une note'), CLAVIER + (l - CLAVIER) / 2, REGLE + (bas - REGLE) / 2); x.textAlign = 'left'; }
+    x.fillStyle = C.panneau; x.fillRect(0, 0, l, REGLE); dessinerRegle(x, { gauche: CLAVIER, haut: 0, hauteur: REGLE, l, px: this.px, sx: this.vue.sx, limite: fin, vitesse: vitesse() }); x.fillStyle = encre(.1); x.fillRect(0, REGLE - 1, l, 1);
+    if (!this.notes.length && !s) { x.fillStyle = C.pale; x.font = `500 14px ${police}`; x.textAlign = 'center'; x.fillText(tr('Clique dans la grille pour poser une note'), CLAVIER + (l - CLAVIER) / 2, REGLE + (bas - REGLE) / 2); x.textAlign = 'left'; }
   }
   suivre(tick, visible) {
     const X = visible ? this.x(tick) : -1, v = this.vue; this.tete.hidden = X < CLAVIER || X > v.l; if (!this.tete.hidden) this.tete.style.transform = `translateX(${X}px)`;

@@ -1,13 +1,14 @@
 {
   "name": "nexus-music",
   "productName": "Nexus Music",
-  "version": "0.5.0",
-  "description": "Studio de musique : channel rack, piano roll et playlist",
+  "version": "0.6.0",
+  "description": "Studio de musique : channel rack, piano roll, playlist, mixage, instruments et plugins",
   "author": "Nexus",
   "private": true,
   "main": "principal.cjs",
   "scripts": {
     "demarrer": "electron .",
+    "hote": "node outils/hote.mjs",
     "essais": "node outils/essais.mjs",
     "fabriquer": "node outils/fabriquer.mjs"
   },

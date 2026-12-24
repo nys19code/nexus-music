@@ -1,18 +1,26 @@
-// Assemble les trois parties, la barre de lecture et les raccourcis.
-import { etat, quand, signaler, valider, annuler, refaire, historique, motifActif, canalActif, enPas, changerMesures, longueur, ajouterMotif, borne, charger, projetVide, nommer, langueChangee, PAS, TEMPS, MESURE, MESURES_MAX } from './modele.js';
+// Assemble les panneaux, la barre de lecture et les raccourcis.
+import { etat, echantillons, quand, signaler, valider, annuler, refaire, historique, motifActif, canalActif, enPas, changerMesures, longueur, ajouterMotif, borne, charger, changerTempo, projetVide, nommer, langueChangee, PAS, TEMPS, MESURE, MESURES_MAX } from './modele.js';
 import { $, $$, icone, menu, renommer, fermerMenu } from './ui.js';
 import { Moteur } from './moteur.js';
 import { installerRack, suivreRack, choisirCanal, mesurer as mesurerRack } from './rack.js';
 import { Piano } from './piano.js';
 import { Playlist } from './playlist.js';
 import { ouvert, ouvrir, toutFermer, basculer, installerPanneaux, placer, etatPanneaux } from './panneaux.js';
-import { choisirSon, installerBibliotheque, ouvrirBibliotheque, quitterBibliotheque } from './bibliotheque.js';
+import { choisirSon, deposerPacks, installerBibliotheque, ouvrirBibliotheque, quitterBibliotheque } from './bibliotheque.js';
+import { installerDepot, viserSon, demarquer } from './glisser.js';
+import { installerMixeur, ouvrirMixeur, quitterMixeur, suivreMixeur } from './mixeur.js';
+import { installerPlugins, ouvrirPlugins } from './plugins.js';
+import { installerInstruments, ouvrirInstrument, ouvrirListe, pageOuverte, pageFermee, decalerClavier } from './instruments.js';
+import { installerJeu, frapper, jouer, lacher, recevoirMidi, jeu } from './jeu.js';
+import { ajouterEffet, effetMort, etatEffets, installerEffets, lireReglages, ouvrirEffets, relancerEffets } from './effets.js';
+import { basculerPrise, enregistre, installerEnregistrement, terminer } from './enregistrement.js';
+import { appliquerTheme } from './theme.js';
 import { projetExemple } from './exemple.js';
 import * as fichiers from './fichiers.js';
 import { t, nombre, installerLangue, choisirLangue } from './langue.js';
 import { creerContexte, installerParametres, ouvrirParametres } from './parametres.js';
 
-installerLangue();
+installerLangue(); appliquerTheme();
 const moteur = new Moteur(creerContexte());
 let zone = 'playlist';
 const memoire = { lire: (c, d) => { try { return JSON.parse(localStorage.getItem(c)) ?? d; } catch { return d; } }, ecrire: (c, v) => localStorage.setItem(c, JSON.stringify(v)) };
@@ -21,22 +29,23 @@ const memoire = { lire: (c, d) => { try { return JSON.parse(localStorage.getItem
 /** Mesure tout de suite les surfaces de dessin après un changement de disposition, sans attendre l'image suivante. */
 function mesurerVues() { piano.vue.redimensionner(); playlist.vue.redimensionner(); if (ouvert('rack')) mesurerRack(); }
 function mode(nom) {
-  if (etat.mode === nom) return; const lit = moteur.enLecture; if (lit) moteur.arreter(); etat.mode = nom; if (lit) moteur.lire(); transport();
+  if (etat.mode === nom) return; if (enregistre() && moteur.enLecture) terminer(); const lit = moteur.enLecture; if (lit) moteur.arreter(); etat.mode = nom; if (lit) moteur.lire(); transport();
 }
 /** Montre le motif ouvert là où ses notes se voient : en pas dans le channel rack, sinon dans le piano roll. */
 function ouvrirMotif() {
   if (ouvert('rack') || ouvert('piano')) return; const m = motifActif(), c = etat.projet.canaux.find((x) => !enPas(m.notes[x.id])); if (c) choisirCanal(c); ouvrir(c ? 'piano' : 'rack');
 }
-const actions = { ouvrir, choisirSon, mode, ouvrirMotif };
-installerBibliotheque(moteur, actions); fichiers.installerFichiers(() => moteur.ctx);
+const actions = { ouvrir, choisirSon, mode, ouvrirMotif, transport, ouvrirEffets, effetMort, ouvrirInstrument: (c) => ouvrirInstrument(c), poserAudio: (sons, ou) => playlist.poserAudio(sons, ou) };
+installerBibliotheque(moteur, actions); fichiers.installerFichiers(() => moteur.ctx, terminer);
 charger(projetVide()); installerRack(moteur, actions);
 const piano = new Piano(moteur), playlist = new Playlist(moteur, actions);
+installerDepot(playlist); installerMixeur(moteur); installerPlugins(playlist); installerInstruments(moteur, actions); installerEnregistrement(moteur, playlist, actions); installerEffets(moteur, { garder: fichiers.garderBientot }); quand('effets', () => playlist.pistes());
 
 function transport() {
   $$('[data-mode]').forEach((b) => b.setAttribute('aria-checked', b.dataset.mode === etat.mode));
   $('#lecture').innerHTML = icone(moteur.enLecture ? 'pause' : 'lecture', 'plein'); $('#lecture').setAttribute('aria-label', t(moteur.enLecture ? 'Pause' : 'Lecture')); $('#lecture').classList.toggle('joue', moteur.enLecture);
 }
-function lire() { moteur.enLecture ? moteur.arreter() : moteur.lire(); transport(); }
+function lire() { if (enregistre()) return void terminer(); moteur.enLecture ? moteur.arreter() : moteur.lire(); transport(); }
 moteur.quandFini = transport;
 
 function reglages() {
@@ -57,16 +66,17 @@ function prechauffer() { chauffe = moteur.prechauffe(); const moi = chauffe, tou
 
 /* ---------- barre du haut ---------- */
 $('#lecture').addEventListener('click', lire);
-$('#stop').addEventListener('click', () => { moteur.arreter(etat.mode === 'morceau' && etat.projet.boucle.active ? etat.projet.boucle.debut : 0); transport(); });
+$('#stop').addEventListener('click', async () => { await terminer(); moteur.arreter(etat.mode === 'morceau' && etat.projet.boucle.active ? etat.projet.boucle.debut : 0); transport(); });
 $$('[data-mode]').forEach((b) => b.addEventListener('click', () => mode(b.dataset.mode)));
-$('#annuler').addEventListener('click', annuler); $('#refaire').addEventListener('click', refaire);
+const defaire = () => { if (!enregistre()) annuler(); }, rejouer = () => { if (!enregistre()) refaire(); };
+$('#annuler').addEventListener('click', defaire); $('#refaire').addEventListener('click', rejouer);
 $('#metronome').addEventListener('click', (e) => { moteur.metronome = !moteur.metronome; e.currentTarget.setAttribute('aria-pressed', moteur.metronome); });
 $('#boucle').addEventListener('click', () => { const b = etat.projet.boucle; b.active = !b.active; if (b.active) mode('morceau'); valider('boucle'); });
 $('#volume').addEventListener('input', (e) => { etat.projet.maitre = +e.target.value; e.target.style.setProperty('--p', e.target.value / 1.25); moteur.synchroniser(); }); $('#volume').addEventListener('change', (e) => { valider(); e.target.blur(); });
 $('#volume').addEventListener('dblclick', () => { etat.projet.maitre = .8; moteur.synchroniser(); valider(); reglages(); });
 $('#swing').addEventListener('input', (e) => { etat.projet.swing = +e.target.value; e.target.style.setProperty('--p', e.target.value); }); $('#swing').addEventListener('change', (e) => { valider(); e.target.blur(); });
 { // tempo : glisser, molette ou frappe
-  const champ = $('#tempo'), mettre = (v, fin) => { if (Number.isFinite(v)) etat.projet.tempo = borne(Math.round(v * 100) / 100, 40, 260); moteur.changerTempo(); reglages(); if (fin) valider(); }; let g = null, minuterie;
+  const champ = $('#tempo'), mettre = (v, fin) => { if (Number.isFinite(v) && !enregistre()) changerTempo(borne(Math.round(v * 100) / 100, 40, 260)); moteur.changerTempo(); reglages(); playlist.etendre(); playlist.vue.invalider(); if (fin) valider(); }; let g = null, minuterie;
   champ.addEventListener('pointerdown', (e) => { if (document.activeElement === champ) return; e.preventDefault(); champ.setPointerCapture(e.pointerId); g = { y: e.clientY, v: etat.projet.tempo, bouge: false }; });
   champ.addEventListener('pointermove', (e) => { if (!g) return; const d = g.y - e.clientY; if (Math.abs(d) > 3) g.bouge = true; if (g.bouge) mettre(Math.round(g.v + d / 3)); });
   champ.addEventListener('pointerup', () => { if (!g) return; const b = g.bouge; g = null; if (b) valider(); else { champ.focus(); champ.select(); } });
@@ -92,34 +102,48 @@ for (const [q, d] of [['moins', -1], ['plus', 1]]) $$(`[data-motif=${q}]`).forEa
 /* ---------- aide en bas de la fenêtre ---------- */
 const AIDES = {
   rack: 'Clic : allumer ou éteindre un pas · Glisser : en peindre plusieurs · Clic droit : effacer · Icône clavier : écrire une mélodie avec ce son',
-  biblio: 'Clic : écouter · Glisser dans le channel rack : ajouter le son, ou remplacer celui d’une ligne · Flèches : passer d’un son à l’autre',
-  crayon: { playlist: 'Clic : poser le motif choisi · Glisser un clip : le déplacer · Bords : l’allonger ou le raccourcir · Clic droit : supprimer · Maj + glisser : copier · Double-clic : ouvrir', piano: 'Clic : poser une note, tirer à droite pour l’allonger · Bords : changer la durée · Clic droit : supprimer · Maj + glisser : copier · Ctrl + glisser : sélectionner' },
+  biblio: 'Clic : écouter · Glisser dans le channel rack : ajouter ou remplacer un son · Glisser sur une piste : le poser dans la playlist',
+  mixeur: 'Glisser un curseur : régler le volume · Double-clic : revenir à 80 % · M : couper · S : écouter seul', plugins: 'Glisser un plugin sur une piste : l’ajouter · Clic sur les effets d’une piste : les ouvrir, les couper ou les retirer',
+  instruments: 'Clic : écouter · + ou double-clic : ouvrir l’instrument · Glisser dans le channel rack : ajouter ou remplacer un son', instrument: 'Souris, lettres du clavier ou clavier MIDI : jouer · Flèches gauche et droite : changer d’octave · Glisser un bouton : le régler',
+  crayon: { playlist: 'Clic : poser le motif choisi · Glisser un clip : le déplacer · Bords : l’allonger ou le raccourcir · Clic droit : toutes les actions · Maj + glisser : copier · Ctrl + molette : zoomer', piano: 'Clic : poser une note, tirer à droite pour l’allonger · Bords : changer la durée · Clic droit : supprimer · Maj + glisser : copier · Ctrl + glisser : sélectionner' },
   selection: 'Glisser dans le vide : sélectionner · Ctrl+C, Ctrl+V : copier, coller · Ctrl+D : dupliquer à la suite · Suppr : effacer', gomme: 'Clic ou glisser : effacer', couper: 'Clic : couper en deux à cet endroit',
 };
 function aide() { const z = zone === 'playlist' ? playlist : piano; const a = AIDES[zone] ?? AIDES[z?.outil ?? 'crayon']; $('#aide').textContent = t(typeof a === 'string' ? a : a[zone]); }
-$$('[data-zone]').forEach((z) => { z.addEventListener('pointerdown', () => { zone = z.dataset.zone; aide(); }, true); z.addEventListener('pointerenter', () => { const avant = zone; zone = z.dataset.zone; aide(); zone = avant; }); });
+/** Le panneau où l'on travaille reçoit les raccourcis ; sur la page d'un instrument, les lettres jouent des notes. */
+function activer(nom) { zone = nom; document.documentElement.classList.toggle('au-clavier', nom === 'instrument' && ouvert('instrument')); aide(); }
+$$('[data-zone]').forEach((z) => { z.addEventListener('pointerdown', () => { activer(z.dataset.zone); }, true); z.addEventListener('pointerenter', () => { const avant = zone; zone = z.dataset.zone; aide(); zone = avant; }); });
 
 /* ---------- raccourcis ---------- */
 addEventListener('keydown', (e) => {
   if ($('dialog[open]') || e.target.matches('input:not([type=range]),textarea')) return;
+  if (zone === 'instrument' && ouvert('instrument')) { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (frapper(e)) return e.preventDefault(); if (d && !e.target.matches('input,select,.rotatif')) { e.preventDefault(); return decalerClavier(d); } }
   const c = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey, vue = zone === 'playlist' ? playlist : zone === 'piano' ? piano : null; let fait = true;
   if (e.key === ' ') lire();
-  else if (ctrl && c === 'z') e.shiftKey ? refaire() : annuler(); else if (ctrl && c === 'y') refaire();
+  else if (ctrl && c === 'z') e.shiftKey ? rejouer() : defaire(); else if (ctrl && c === 'y') rejouer();
   else if (ctrl && c === 's') fichiers.enregistrer(e.shiftKey); else if (ctrl && c === 'o') fichiers.ouvrir(); else if (ctrl && c === 'n') fichiers.nouveau(); else if (ctrl && c === ',') ouvrirParametres();
-  else if (e.key === 'F5') toutFermer(); else if (e.key === 'F6') basculer('rack'); else if (e.key === 'F7') basculer('piano'); else if (e.key === 'F8') basculer('biblio'); else if (e.key === 'F11') window.pont?.pleinEcran();
-  else if (!ctrl && c === 'l') mode(etat.mode === 'motif' ? 'morceau' : 'motif');
+  else if (e.key === 'F5') toutFermer(); else if (e.key === 'F6') basculer('rack'); else if (e.key === 'F7') basculer('piano'); else if (e.key === 'F8') basculer('biblio'); else if (e.key === 'F9') basculer('mixeur'); else if (e.key === 'F10') basculer('plugins'); else if (e.key === 'F12') basculer('instruments'); else if (e.key === 'F11') window.pont?.pleinEcran();
+  else if (!ctrl && c === 'r' && !e.repeat) basculerPrise(); else if (!ctrl && c === 'l') mode(etat.mode === 'motif' ? 'morceau' : 'motif');
   else if (vue) {
-    const cmd = ctrl ? { a: 'tout', c: 'copier', x: 'couper', v: 'coller', d: 'dupliquer', b: 'dupliquer', q: 'quantifier' }[c] : { delete: 'effacer', backspace: 'effacer', escape: 'rien' }[c], outil = !ctrl && { p: 'crayon', e: 'selection', d: 'gomme', c: 'couper' }[c], f = { ArrowUp: 1, ArrowDown: -1 }[e.key], g = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!ctrl && c === '0') { vue.toutVoir(); return e.preventDefault(); } const cmd = ctrl ? { a: 'tout', c: 'copier', x: 'couper', v: 'coller', d: 'dupliquer', b: 'dupliquer', q: 'quantifier' }[c] : { delete: 'effacer', backspace: 'effacer', escape: 'rien' }[c], outil = !ctrl && { p: 'crayon', e: 'selection', d: 'gomme', c: 'couper' }[c], f = { ArrowUp: 1, ArrowDown: -1 }[e.key], g = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (cmd) vue.commande(cmd); else if (outil) vue.choisirOutil(outil); else if (e.target.matches('select,input')) fait = false; else if (f) vue.commande('monter', f * (e.shiftKey || ctrl ? 12 : 1)); else if (g) vue.commande('avancer', g); else fait = false;
   } else fait = false;
   if (fait) e.preventDefault();
 });
 addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false }); // pas de zoom de la page entière
 
-/* ---------- fichiers audio déposés ---------- */
-let survols = 0; const depot = (v) => { $('#depot').hidden = !v; };
-addEventListener('dragenter', (e) => { if (e.dataTransfer?.types.includes('Files')) { survols++; depot(true); } }); addEventListener('dragleave', () => { survols = Math.max(0, survols - 1); if (!survols) depot(false); });
-addEventListener('dragover', (e) => e.preventDefault()); addEventListener('drop', async (e) => { e.preventDefault(); survols = 0; depot(false); if (e.dataTransfer?.files.length && await fichiers.importer([...e.dataTransfer.files])) actions.ouvrir('rack'); });
+/* ---------- fichiers déposés depuis Windows ---------- */
+{ // sur une piste : posés dans la playlist ; dans le channel rack : ajoutés, ou à la place d'un son ; un dossier ou un .zip : un drum pack
+  let survols = 0, cible = null; const etiquette = $('#depot'), cacher = () => { survols = 0; etiquette.hidden = true; demarquer(); };
+  addEventListener('dragenter', (e) => { if (e.dataTransfer?.types.includes('Files')) { survols++; etiquette.hidden = false; } }); addEventListener('dragleave', () => { survols = Math.max(0, survols - 1); if (!survols) cacher(); });
+  addEventListener('dragover', (e) => {
+    e.preventDefault(); if (!e.dataTransfer?.types.includes('Files')) return; const n = Math.max(1, e.dataTransfer.items.length), nom = t(n > 1 ? 'Fichiers audio' : 'Fichier audio'); cible = viserSon(e.clientX, e.clientY, { noms: Array.from({ length: n }, () => nom), couleur: '#559FC2', duree: MESURE });
+    $('span', etiquette).textContent = nom; $('small', etiquette).textContent = cible?.texte ?? t('Ajouter au channel rack'); etiquette.style.transform = `translate(${Math.min(e.clientX + 16, innerWidth - etiquette.offsetWidth - 8)}px, ${Math.min(e.clientY + 14, innerHeight - etiquette.offsetHeight - 8)}px)`;
+  });
+  addEventListener('drop', async (e) => {
+    e.preventDefault(); const ici = cible; cible = null; cacher(); const tous = [...e.dataTransfer?.items ?? []].filter((x) => x.kind === 'file').map((x) => ({ fichier: x.getAsFile(), dossier: !!x.webkitGetAsEntry?.()?.isDirectory })), packs = tous.filter((x) => x.dossier || /\.zip$/i.test(x.fichier.name)).map((x) => x.fichier), sons = tous.map((x) => x.fichier).filter((f) => !packs.includes(f));
+    if (sons.length) { if (ici?.genre === 'piste') { const l = await fichiers.lireAudio(sons); if (l.length) playlist.poserAudio(l, ici); } else if (await fichiers.importer(sons, ici?.canal ?? null)) actions.ouvrir('rack'); } if (packs.length) await deposerPacks(packs);
+  });
+}
 
 /* ---------- à chaque image ---------- */
 let niveau = 0, affiche = '', chrono = '';
@@ -129,19 +153,20 @@ function image() {
   if (ouvert('rack')) suivreRack(local, visible && (moteur.enLecture || local > 0)); if (ouvert('piano')) piano.suivre(local, visible); playlist.suivre(morceau ? tick : moteur.position.morceau, morceau);
   const ou = `${Math.floor(tick / MESURE) + 1}.${Math.floor(tick % MESURE / TEMPS) + 1}.${Math.floor(tick % TEMPS / PAS) + 1}`; if (ou !== affiche) $('#ou').textContent = affiche = ou;
   const s = tick / moteur.vitesse, t = `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; if (t !== chrono) $('#chrono').textContent = chrono = t;
-  const n = moteur.niveau(), avant = niveau; niveau = Math.max(n, niveau * .9); if (niveau < .001) niveau = 0; if (niveau !== avant) { $('#niveau').style.transform = `scaleX(${Math.min(1, Math.sqrt(niveau))})`; }
+  const n = moteur.niveau(), avant = niveau; if (ouvert('mixeur')) suivreMixeur(); niveau = Math.max(n, niveau * .9); if (niveau < .001) niveau = 0; if (niveau !== avant) { $('#niveau').style.transform = `scaleX(${Math.min(1, Math.sqrt(niveau))})`; }
   requestAnimationFrame(image);
 }
 
 /* ---------- paramètres ---------- */
 quand('langue', () => { transport(); reglages(); editeur(); aide(); fichiers.garderBientot(); });
+const A_L_OUVERTURE = { biblio: [ouvrirBibliotheque, quitterBibliotheque], mixeur: [ouvrirMixeur, quitterMixeur], plugins: [ouvrirPlugins], instruments: [ouvrirListe, quitterBibliotheque], instrument: [pageOuverte, pageFermee] };
 installerPanneaux({
-  ouvre: (nom) => { zone = nom; $('#ouvrir-rack').hidden = ouvert('rack'); if (nom === 'biblio') ouvrirBibliotheque(); aide(); },
-  ferme: (nom) => { if (zone === nom) zone = 'playlist'; $('#ouvrir-rack').hidden = ouvert('rack'); if (nom === 'biblio') quitterBibliotheque(); aide(); },
+  ouvre: (nom) => { activer(nom); $('#ouvrir-rack').hidden = ouvert('rack'); A_L_OUVERTURE[nom]?.[0](); },
+  ferme: (nom) => { if (zone === nom) activer('playlist'); $('#ouvrir-rack').hidden = ouvert('rack'); A_L_OUVERTURE[nom]?.[1]?.(); },
   change: mesurerVues,
 });
 transport(); reglages(); editeur(); aide();
-await installerParametres(moteur, { langue: (l) => { choisirLangue(l); langueChangee(); }, debitChange: () => { moteur.synchroniser(); prechauffer(); transport(); } }).catch((e) => console.error(e));
-await fichiers.reprendreSession(); prechauffer(); requestAnimationFrame(image);
+await installerParametres(moteur, { langue: (l) => { choisirLangue(l); langueChangee(); }, avantDebit: terminer, debitChange: () => { relancerEffets(); moteur.synchroniser(); prechauffer(); transport(); } }).catch((e) => console.error(e));
+installerJeu(moteur); await fichiers.reprendreSession(); prechauffer(); requestAnimationFrame(image);
 document.body.dataset.pret = '1';
-if (new URLSearchParams(location.search).has('essai')) window.essai = { ouvrir, ouvert, toutFermer, placer, etatPanneaux, etat, moteur, piano, playlist, Moteur, projetExemple, charger, valider, fichiers, motifActif };
+if (new URLSearchParams(location.search).has('essai')) window.essai = { echantillons, jeu, jouer, lacher, recevoirMidi, ajouterEffet, etatEffets, lireReglages, ouvrirInstrument, basculerPrise, enregistre, appliquerTheme, ouvrir, ouvert, toutFermer, placer, etatPanneaux, etat, moteur, piano, playlist, Moteur, projetExemple, charger, valider, fichiers, motifActif };

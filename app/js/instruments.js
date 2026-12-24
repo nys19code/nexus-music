@@ -1,0 +1,62 @@
+// Instruments : la liste rangée par famille, et la page d'un instrument avec ses réglages et son clavier.
+import { SONS, FAMILLES, sonParId } from './sons.js';
+import { etat, echantillons, quand, valider, regler, reglage, canalActif, nomNote, borne, REGLAGES, TOUCHE_MIN, TOUCHE_MAX } from './modele.js';
+import { $, $$, creer, icone, rotatif } from './ui.js';
+import { ouvert, ouvrir } from './panneaux.js';
+import { preferences, garderPreferences } from './preferences.js';
+import { ecouter, placer, glisserSon, enSon } from './bibliotheque.js';
+import { choisirCanal } from './rack.js';
+import { jeu, jouer, lacher, ordinateur, lettre, touchesTenues, claviers, toutLacher } from './jeu.js';
+import { actualiserPrise } from './enregistrement.js';
+import { t } from './langue.js';
+
+const NOIRES = new Set([1, 3, 6, 8, 10]), simple = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), INSTRUMENTS = SONS.filter((s) => FAMILLES.includes(s.famille));
+let moteur, actions, cherche = '';
+
+/* ---------- la liste ---------- */
+/** Ajoute l'instrument au channel rack et ouvre sa page. */
+async function prendre(s) { if (await placer(enSon(s), null, false)) ouvrirInstrument(canalActif()); }
+function dessinerListe() {
+  if (!ouvert('instruments')) return; const m = simple(cherche).split(/\s+/).filter(Boolean), l = INSTRUMENTS.filter((s) => { const x = simple(`${t(s.nom)} ${t(s.famille)}`); return m.every((y) => x.includes(y)); });
+  const ligne = (s) => creer('div', { class: 'son', 'data-son': s.id, style: `--c:${s.couleur}`, onpointerdown: (e) => glisserSon(e, enSon(s), 'instruments'), ondblclick: (e) => { if (!e.target.closest('.ajouter')) prendre(s); } }, creer('button', { class: 'ecouter', 'aria-label': t('Écouter {nom}', { nom: t(s.nom) }), html: icone('lecture', 'plein'), onclick: () => ecouter(enSon(s)) }, creer('span', {}, t(s.nom))), creer('button', { class: 'rond ajouter', 'aria-label': t('Ouvrir {nom}', { nom: t(s.nom) }), 'data-aide': 'Ajouter au channel rack et ouvrir l’instrument', html: icone('plus'), onclick: () => prendre(s) }));
+  $('#liste-instruments').replaceChildren(...FAMILLES.flatMap((f) => { const x = l.filter((s) => s.famille === f); return x.length ? [creer('h3', {}, t(f)), ...x.map(ligne)] : []; }), ...(l.length ? [] : [creer('p', { class: 'vide' }, t('Aucun instrument trouvé'))]));
+}
+export const ouvrirListe = dessinerListe;
+
+/* ---------- la page ---------- */
+const pourcent = (v) => t('{n} %', { n: Math.round(v * 100) }), signe = (v) => `${v > 0 ? '+' : ''}${t('{n} %', { n: Math.round(v * 100) })}`;
+const BOUTONS = [['octave', 'Octave', (v) => (v > 0 ? `+${v}` : `${v}`)], ['attaque', 'Attaque', pourcent], ['relache', 'Relâche', signe], ['brillance', 'Brillance', signe], ['vibrato', 'Vibrato', pourcent], ['reverb', 'Réverb', pourcent], ['echo', 'Écho', pourcent]];
+/** Ouvre la page d'un son du channel rack. */
+export function ouvrirInstrument(c) { if (!c) return; choisirCanal(c); ouvrir('instrument'); }
+export function pageOuverte() { jeu.canal = canalActif()?.id ?? null; dessinerPage(); actualiserPrise(); }
+export function pageFermee() { toutLacher('souris'); toutLacher('ordi'); jeu.canal = null; actualiserPrise(); }
+
+function dessinerPage() {
+  if (!ouvert('instrument')) return; const c = canalActif(); if (jeu.canal !== (c?.id ?? null)) { toutLacher(); jeu.canal = c?.id ?? null; } const page = $('#instrument'); $('#titre-instrument').textContent = c?.nom ?? t('Instrument'); page.hidden = !c; if (!c) return;
+  $('#panneau-instrument').style.setProperty('--c', c.couleur); const s = $('#choix-instrument'), familles = [...FAMILLES, 'Batterie']; s.replaceChildren(...(sonParId(c.son) ? [] : [creer('option', { value: c.son }, echantillons.get(c.son)?.nom ?? c.nom)]), ...familles.map((f) => creer('optgroup', { label: t(f) }, ...SONS.filter((x) => x.famille === f).map((x) => creer('option', { value: x.id }, t(x.nom)))))); s.value = c.son;
+  const bouton = (nom, titre, texte) => { const [min, max] = REGLAGES[nom], r = rotatif({ nom: t(titre), min, max, depart: 0, texte, lire: () => reglage(c, nom), ecrire: (v) => { regler(c, nom, nom === 'octave' ? Math.round(v) : Math.round(v * 100) / 100); moteur.synchroniser(); }, finir: () => valider(nom === 'octave' ? 'canaux' : 'melange') }); return creer('div', { class: 'reglage', 'data-reglage': nom }, r, creer('span', {}, t(titre))); };
+  const niveau = (champ, titre, min, max, depart, texte) => creer('div', { class: 'reglage', 'data-reglage': champ }, rotatif({ nom: t(titre), min, max, depart, texte, lire: () => c[champ], ecrire: (v) => { c[champ] = v; moteur.synchroniser(); }, finir: () => valider('melange') }), creer('span', {}, t(titre)));
+  $('#reglages-instrument').replaceChildren(creer('div', { class: 'bloc' }, ...BOUTONS.map((b) => bouton(...b))), creer('div', { class: 'bloc' }, niveau('volume', 'Volume', 0, 1.25, .8, pourcent), niveau('pan', 'Position', -1, 1, 0, (v) => (Math.abs(v) < .01 ? t('centre') : t(v < 0 ? '{n} % à gauche' : '{n} % à droite', { n: Math.round(Math.abs(v) * 100) })))));
+  const cal = $('#calage-notes'); cal.replaceChildren(...[[0, 'Libre'], [12, '1/32'], [24, '1/16'], [48, '1/8']].map(([v, n]) => creer('option', { value: v }, t(n)))); cal.value = preferences.calage; dessinerClavier(); dessinerMidi();
+}
+function dessinerMidi() { const l = claviers(), nom = preferences.midi ? l.find((x) => x.id === preferences.midi.id || x.name === preferences.midi.nom)?.name : l.map((x) => x.name).join(', '), e = $('#etat-midi'); e.classList.toggle('present', !!nom); e.textContent = nom ? t('Clavier MIDI : {nom}', { nom }) : t('Aucun clavier MIDI branché'); }
+
+/** Un piano aussi large que la page : de deux à cinq octaves. */
+function dessinerClavier() {
+  const boite = $('#clavier'), large = boite.clientWidth; if (!large) return; const octaves = borne(Math.floor(large / (7 * 27)), 2, 5); ordinateur.base = borne(ordinateur.base, TOUCHE_MIN, 96 - octaves * 12); const blanches = octaves * 7 + 1, l = 100 / blanches, touches = []; let i = 0;
+  for (let k = ordinateur.base; k <= ordinateur.base + octaves * 12; k++) { const noire = NOIRES.has(k % 12); touches.push(creer('button', { class: noire ? 'noire' : 'blanche', 'data-k': k, tabindex: -1, 'aria-label': nomNote(k), style: noire ? `left:${i * l}%;width:${l * .62}%` : `left:${i * l}%;width:${l}%` }, creer('kbd', {}, lettre(k)), noire || k % 12 ? null : creer('small', {}, nomNote(k)))); if (!noire) i++; }
+  boite.replaceChildren(...touches); $('#octave-clavier').textContent = `${nomNote(ordinateur.base)} – ${nomNote(ordinateur.base + octaves * 12)}`; $('[data-octave="-1"]').disabled = ordinateur.base <= TOUCHE_MIN; $('[data-octave="1"]').disabled = ordinateur.base + octaves * 12 >= 96; allumer();
+}
+function allumer() { if (!ouvert('instrument')) return; const l = touchesTenues(); for (const e of $$('#clavier button')) e.classList.toggle('jouee', l.has(+e.dataset.k)); }
+export function decalerClavier(d) { toutLacher('ordi'); toutLacher('souris'); ordinateur.base = borne(ordinateur.base + d * 12, TOUCHE_MIN, TOUCHE_MAX - 24); dessinerClavier(); }
+
+export function installerInstruments(m, a) {
+  moteur = m; actions = a; quand('langue', () => { dessinerListe(); dessinerPage(); }); quand('projet canaux canal melange', () => { if (!document.querySelector('[data-tourne]')) dessinerPage(); }); quand('touches', allumer); quand('midi', () => { if (ouvert('instrument')) dessinerMidi(); });
+  const champ = $('#cherche-instruments'); champ.addEventListener('input', () => { cherche = champ.value; dessinerListe(); $('#liste-instruments').scrollTop = 0; }); champ.addEventListener('keydown', (e) => { if (e.key === 'Escape') { champ.value = cherche = ''; dessinerListe(); champ.blur(); } });
+  $('#choix-instrument').addEventListener('change', (e) => { const s = sonParId(e.target.value); if (s) placer(enSon(s), canalActif(), false); e.target.blur(); }); for (const b of $$('[data-voisin]')) b.addEventListener('click', () => { const s = $('#choix-instrument'), i = s.selectedIndex + +b.dataset.voisin; if (i < 0 || i >= s.options.length) return; s.selectedIndex = i; s.dispatchEvent(new Event('change')); });
+  $('#calage-notes').addEventListener('change', (e) => { preferences.calage = +e.target.value; garderPreferences(); e.target.blur(); }); for (const b of $$('[data-octave]')) b.addEventListener('click', () => decalerClavier(+b.dataset.octave));
+  const boite = $('#clavier'); let tenue = null; new ResizeObserver(() => dessinerClavier()).observe(boite); $('#vers-piano').addEventListener('click', () => actions.ouvrir('piano'));
+  const viser = (e) => { const b = document.elementFromPoint(e.clientX, e.clientY)?.closest('#clavier [data-k]'); if (!b) return null; const r = b.getBoundingClientRect(); return { k: +b.dataset.k, v: .4 + .6 * borne((e.clientY - r.top) / r.height, 0, 1) }; }; // plus bas sur la touche : plus fort
+  boite.addEventListener('pointerdown', (e) => { if (e.button) return; e.preventDefault(); const x = viser(e); if (!x) return; boite.setPointerCapture(e.pointerId); tenue = x.k; jouer('souris', x.k, x.v); });
+  boite.addEventListener('pointermove', (e) => { if (tenue == null) return; const x = viser(e); if (!x || x.k === tenue) return; lacher('souris', tenue); tenue = x.k; jouer('souris', x.k, x.v); }); const fin = () => { if (tenue != null) { lacher('souris', tenue); tenue = null; } }; boite.addEventListener('pointerup', fin); boite.addEventListener('pointercancel', fin);
+}

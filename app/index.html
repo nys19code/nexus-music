@@ -24,6 +24,7 @@
     </div>
     <button id="stop" class="rond" data-aide="Arrêter et revenir au début"><svg class="ic plein"><use href="#i-stop"/></svg></button>
     <button id="lecture" aria-label="Lecture" data-aide="Lecture ou pause (Espace)"><svg class="ic plein"><use href="#i-lecture"/></svg></button>
+    <button id="enregistrer" aria-pressed="false" aria-label="Enregistrer une prise"><i></i></button>
     <div class="position" data-aide="Mesure . temps . pas"><b id="ou">1.1.1</b><span id="chrono">0:00</span></div>
     <label class="tempo" data-aide="Tempo : glisse vers le haut ou le bas, utilise la molette, ou tape un nombre"><input id="tempo" inputmode="decimal" aria-label="Tempo" maxlength="6"><span>BPM</span></label>
     <button id="metronome" class="rond" aria-pressed="false" data-aide="Métronome"><svg class="ic"><use href="#i-metronome"/></svg></button>
@@ -47,11 +48,11 @@
         <div class="groupe" role="radiogroup" aria-label="Outil de la playlist" id="outils-playlist"></div>
         <label class="choix" data-aide="Grille : où se calent les clips">Grille <select id="grille-playlist"></select></label>
         <span class="pousse"></span>
-        <span class="paire" id="zoom-playlist"><button class="rond" data-z="-1" data-aide="Dézoomer (Ctrl + molette)"><svg class="ic"><use href="#i-moins"/></svg></button><button class="rond" data-z="1" data-aide="Zoomer (Ctrl + molette)"><svg class="ic"><use href="#i-plus"/></svg></button></span>
+        <span class="paire" id="zoom-playlist"><button class="rond" data-z="0" data-aide="Tout voir (0)"><svg class="ic"><use href="#i-tout"/></svg></button><button class="rond" data-z="-1" data-aide="Dézoomer (Ctrl + molette)"><svg class="ic"><use href="#i-moins"/></svg></button><button class="rond" data-z="1" data-aide="Zoomer (Ctrl + molette)"><svg class="ic"><use href="#i-plus"/></svg></button></span>
       </div>
       <div class="vue">
         <div id="pistes"><div class="coin"><button id="ajouter-piste" class="petit"><svg class="ic"><use href="#i-plus"/></svg>Piste</button></div><div class="fenetre"><div id="liste-pistes"></div></div></div>
-        <div id="toile-playlist" class="toile"><div class="tete" hidden></div><div id="accueil" hidden><p>Crée un rythme dans le channel rack, puis clique ici pour le poser.</p><span><button id="ouvrir-rack" class="petit">Ouvrir le channel rack</button><button id="exemple" class="petit">Écouter un exemple</button></span></div></div>
+        <div id="toile-playlist" class="toile"><div class="tete" hidden></div><div id="decompte" hidden><b></b><span>L’enregistrement commence…</span></div><div id="accueil" hidden><p>Crée un rythme dans le channel rack, puis clique ici pour le poser.</p><span><button id="ouvrir-rack" class="petit">Ouvrir le channel rack</button><button id="exemple" class="petit">Écouter un exemple</button></span></div></div>
       </div>
     </div>
   </section>
@@ -91,7 +92,7 @@
         <label class="choix" data-aide="Pose un accord entier en un clic">Accord <select id="accord"></select></label>
         <button id="fantomes" class="rond bouton-etat" aria-pressed="true" data-aide="Montrer en gris les notes des autres sons"><svg class="ic"><use href="#i-fantomes"/></svg></button>
       </div>
-      <span class="paire" id="zoom-piano"><button class="rond" data-z="-1" data-aide="Dézoomer (Ctrl + molette)"><svg class="ic"><use href="#i-moins"/></svg></button><button class="rond" data-z="1" data-aide="Zoomer (Ctrl + molette)"><svg class="ic"><use href="#i-plus"/></svg></button></span>
+      <span class="paire" id="zoom-piano"><button class="rond" data-z="0" data-aide="Tout voir (0)"><svg class="ic"><use href="#i-tout"/></svg></button><button class="rond" data-z="-1" data-aide="Dézoomer (Ctrl + molette)"><svg class="ic"><use href="#i-moins"/></svg></button><button class="rond" data-z="1" data-aide="Zoomer (Ctrl + molette)"><svg class="ic"><use href="#i-plus"/></svg></button></span>
       <span class="commandes"><button class="rond agrandir" aria-pressed="false" data-aide="Agrandir ou réduire ce panneau"><svg class="ic"><use href="#i-agrandir"/></svg></button><button class="rond fermer" data-aide="Fermer ce panneau"><svg class="ic"><use href="#i-fermer"/></svg></button></span>
     </div>
     <div id="toile-piano" class="toile" role="region" aria-label="Piano roll"><div class="tete" hidden></div></div>
@@ -105,28 +106,64 @@
         <select id="genre-sons" aria-label="Genre de son"></select>
         <select id="source-sons" aria-label="D’où viennent les sons"></select>
         <button id="dossiers-sons" class="petit" aria-haspopup="menu" data-aide="Les dossiers et les packs montrés ici"><svg class="ic"><use href="#i-dossier"/></svg><span>Dossiers</span></button>
-        <button id="importer-son" class="petit" aria-label="Importer un fichier audio" data-aide="Ajouter un fichier audio de l’ordinateur au channel rack"><svg class="ic"><use href="#i-fichier"/></svg><span>Importer un fichier audio</span></button>
+        <button id="importer-son" class="petit" aria-haspopup="menu" aria-label="Importer" data-aide="Importer un drum pack ou un fichier audio"><svg class="ic"><use href="#i-fichier"/></svg><span>Importer</span></button>
       </div>
       <span class="commandes"><button class="rond agrandir" aria-pressed="false" data-aide="Agrandir ou réduire ce panneau"><svg class="ic"><use href="#i-agrandir"/></svg></button><button class="rond fermer" data-aide="Fermer ce panneau"><svg class="ic"><use href="#i-fermer"/></svg></button></span>
     </div>
     <div id="biblio" role="region" aria-label="Bibliothèque"><div id="rayons" role="tablist" aria-orientation="vertical"></div><div id="colonne-sons"><div id="styles" role="group" aria-label="Styles" hidden></div><div id="sons" role="tabpanel"></div></div></div>
+  </section>
+  <section id="panneau-mixeur" class="panneau mobile" data-zone="mixeur" aria-labelledby="titre-mixeur" hidden>
+    <div class="outils"><h2 id="titre-mixeur" data-aide="Glisser : déplacer le panneau, vers un bord pour l’y accrocher · Double-clic : le remettre à sa place">Table de mixage</h2><span class="commandes"><button class="rond agrandir" aria-pressed="false" data-aide="Agrandir ou réduire ce panneau"><svg class="ic"><use href="#i-agrandir"/></svg></button><button class="rond fermer" data-aide="Fermer ce panneau"><svg class="ic"><use href="#i-fermer"/></svg></button></span></div>
+    <div id="mixeur" role="region" aria-label="Table de mixage"></div>
+  </section>
+
+  <section id="panneau-plugins" class="panneau mobile" data-zone="plugins" aria-labelledby="titre-plugins" hidden>
+    <div class="outils"><h2 id="titre-plugins" data-aide="Glisser : déplacer le panneau, vers un bord pour l’y accrocher · Double-clic : le remettre à sa place">Plugins</h2><span class="commandes"><button class="rond agrandir" aria-pressed="false" data-aide="Agrandir ou réduire ce panneau"><svg class="ic"><use href="#i-agrandir"/></svg></button><button class="rond fermer" data-aide="Fermer ce panneau"><svg class="ic"><use href="#i-fermer"/></svg></button></span></div>
+    <div id="plugins" role="region" aria-label="Plugins"></div>
+  </section>
+
+  <section id="panneau-instruments" class="panneau mobile" data-zone="instruments" aria-labelledby="titre-instruments" hidden>
+    <div class="outils"><h2 id="titre-instruments" data-aide="Glisser : déplacer le panneau, vers un bord pour l’y accrocher · Double-clic : le remettre à sa place">Instruments</h2><span class="commandes"><button class="rond agrandir" aria-pressed="false" data-aide="Agrandir ou réduire ce panneau"><svg class="ic"><use href="#i-agrandir"/></svg></button><button class="rond fermer" data-aide="Fermer ce panneau"><svg class="ic"><use href="#i-fermer"/></svg></button></span><input id="cherche-instruments" class="recherche" type="search" maxlength="60" spellcheck="false" placeholder="Chercher un instrument" aria-label="Chercher un instrument"></div>
+    <div id="liste-instruments" role="region" aria-label="Instruments"></div>
+  </section>
+
+  <section id="panneau-instrument" class="panneau mobile" data-zone="instrument" aria-labelledby="titre-instrument" hidden>
+    <div class="outils"><i class="pastille"></i><h2 id="titre-instrument" data-aide="Glisser : déplacer le panneau, vers un bord pour l’y accrocher · Double-clic : le remettre à sa place"></h2>
+      <span class="paire"><button class="rond" data-voisin="-1" data-aide="Instrument précédent"><svg class="ic tourne-g"><use href="#i-bas"/></svg></button><select id="choix-instrument" aria-label="Choisir l’instrument"></select><button class="rond" data-voisin="1" data-aide="Instrument suivant"><svg class="ic tourne-d"><use href="#i-bas"/></svg></button></span>
+      <button id="vers-piano" class="petit" data-aide="Écrire ses notes dans le piano roll"><svg class="ic"><use href="#i-touches"/></svg>Piano roll</button><span class="commandes"><button class="rond agrandir" aria-pressed="false" data-aide="Agrandir ou réduire ce panneau"><svg class="ic"><use href="#i-agrandir"/></svg></button><button class="rond fermer" data-aide="Fermer ce panneau"><svg class="ic"><use href="#i-fermer"/></svg></button></span></div>
+    <div id="instrument">
+      <div id="reglages-instrument"></div>
+      <div class="barre-clavier"><button id="enregistrer-notes" class="petit" aria-pressed="false" data-aide="Enregistre ce que tu joues et le pose dans la playlist"><i></i><span>Enregistrer</span></button>
+        <label class="choix" data-aide="Cale les notes jouées sur la grille quand l’enregistrement se termine">Caler <select id="calage-notes"></select></label><span id="etat-midi"></span><span class="pousse"></span>
+        <span class="pas-a-pas" data-aide="Monter ou descendre d’une octave (flèches gauche et droite)"><button class="rond" data-octave="-1" aria-label="Octave du dessous"><svg class="ic"><use href="#i-moins"/></svg></button><b id="octave-clavier"></b><button class="rond" data-octave="1" aria-label="Octave du dessus"><svg class="ic"><use href="#i-plus"/></svg></button></span></div>
+      <div id="clavier" role="group" aria-label="Clavier de l’instrument"></div>
+    </div>
   </section>
   <div id="bord" hidden></div>
 </main>
 
 <footer id="pied">
   <nav aria-label="Panneaux">
-    <button class="petit" data-onglet="rack" data-aide="Les sons et leurs pas (F6)"><svg class="ic"><use href="#i-rack"/></svg>Channel rack</button>
-    <button class="petit" data-onglet="piano" data-aide="Les notes d’un son (F7)"><svg class="ic"><use href="#i-touches"/></svg>Piano roll</button>
-    <button class="petit" data-onglet="biblio" data-aide="Tous les sons, intégrés et de ton ordinateur (F8)"><svg class="ic"><use href="#i-biblio"/></svg>Bibliothèque</button>
+    <button class="onglet" data-onglet="rack" data-aide="Les sons et leurs pas (F6)"><svg class="ic"><use href="#i-rack"/></svg><span>Channel rack</span></button>
+    <button class="onglet" data-onglet="piano" data-aide="Les notes d’un son (F7)"><svg class="ic"><use href="#i-touches"/></svg><span>Piano roll</span></button>
+    <button class="onglet" data-onglet="mixeur" data-aide="Le volume de chaque son (F9)"><svg class="ic"><use href="#i-mixage"/></svg><span>Mixage</span></button>
+    <i class="trait"></i>
+    <button class="onglet" data-onglet="biblio" data-aide="Tous les sons, intégrés et de ton ordinateur (F8)"><svg class="ic"><use href="#i-biblio"/></svg><span>Bibliothèque</span></button>
+    <button class="onglet" data-onglet="plugins" data-aide="Les effets à glisser sur une piste (F10)"><svg class="ic"><use href="#i-plugins"/></svg><span>Plugins</span></button>
+    <button class="onglet" data-onglet="instruments" data-aide="Pianos, guitares, cordes, synthés… (F12)"><svg class="ic"><use href="#i-clavier"/></svg><span>Instruments</span></button>
   </nav>
   <span id="aide"></span>
 </footer>
-<div id="depot" hidden><p>Dépose tes fichiers audio pour les ajouter au channel rack</p></div>
+<div id="depot" class="glisse son-glisse" hidden><span>Fichiers audio</span><small></small></div>
 <input id="fichiers-audio" type="file" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a,.aif,.aiff" multiple hidden>
 
 <svg width="0" height="0" aria-hidden="true" style="position:absolute">
   <symbol id="i-rack" viewBox="0 0 24 24"><path d="M4 6h3M10.500 6h3M17 6h3M4 12h3M10.500 12h3M17 12h3M4 18h3M10.500 18h3M17 18h3" stroke-width="3.200"/></symbol>
+  <symbol id="i-mixage" viewBox="0 0 24 24"><path d="M6 4v5M6 14v6M12 4v9M12 18v2M18 4v2M18 11v9"/><rect x="3.800" y="9" width="4.400" height="4.500" rx="1.400"/><rect x="9.800" y="13" width="4.400" height="4.500" rx="1.400"/><rect x="15.800" y="6" width="4.400" height="4.500" rx="1.400"/></symbol>
+  <symbol id="i-plugins" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6.500 8h11v3.500a5.500 5.500 0 0 1-11 0V8ZM12 17v4"/></symbol>
+  <symbol id="i-clavier" viewBox="0 0 24 24"><rect x="2.500" y="6" width="19" height="12" rx="2.200"/><path d="M7.300 12v6M12 12v6M16.700 12v6"/><path d="M7.300 6.500v5M12 6.500v5M16.700 6.500v5" stroke-width="3.200" stroke-linecap="butt"/></symbol>
+  <symbol id="i-tout" viewBox="0 0 24 24"><path d="M3 6v12M21 6v12M7 12h10M9.500 9l-3 3 3 3M14.500 9l3 3-3 3"/></symbol>
+  <symbol id="i-haut" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
   <symbol id="i-biblio" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M14.500 4.600 19.500 19.400"/></symbol>
   <symbol id="i-dossier" viewBox="0 0 24 24"><path d="M3.500 18V6.500a1 1 0 0 1 1-1h4.700l2.300 2.500h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1Z"/></symbol>
   <symbol id="i-coche" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>

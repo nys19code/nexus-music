@@ -1,5 +1,7 @@
 // Surface de dessin qui défile : barres de défilement normales, et une toile de la taille de la fenêtre redessinée au besoin.
 import { creer } from './ui.js';
+import { C, encre } from './theme.js';
+import { nombre } from './langue.js';
 
 export class Toile {
   constructor(hote, dessiner) {
@@ -31,21 +33,30 @@ export class Toile {
   }
 }
 
-/** Pas du quadrillage lisible au zoom actuel. */
-export const ecartLisible = (grille, px, mini = 9) => [grille, 24, 48, 96, 384, 768, 1536, 3072].filter((v) => v >= grille).find((v) => v * px >= mini) ?? 3072;
+/** Divisions de la grille, de 8 mesures à 1/64 de tick : mesures, temps, pas, puis chaque fois la moitié. */
+const DIVISIONS = [3072, 1536, 768, 384, 96, 24, 12, 6, 3, 1.5, .75, .375, .1875, .09375, .046875, .015625];
+/** Grille qui suit le zoom : la plus fine dont les lignes restent écartées d'au moins `mini` pixels, sans dépasser `max`. */
+export const grilleAuto = (px, mini, max = 384) => DIVISIONS.filter((v) => v <= max).findLast((v) => v * px >= mini) ?? max;
+/** Écart entre les lignes dessinées pour une grille fixe : elle, ou plus large si elles se touchaient. */
+export const ecartLisible = (grille, px, mini = 9) => [grille, ...DIVISIONS.toReversed()].find((v) => v >= grille && v * px >= mini) ?? 3072;
+/** Trace les lignes de la grille, plus marquées sur les mesures, les temps et les pas. */
+export function dessinerGrille(x, { ecart, px, X, de, l, haut, bas, fort = 384 }) {
+  for (let i = Math.floor(de / ecart); ; i++) {
+    const t = i * ecart, a = X(t); if (a > l) break; const force = t % (fort * 4) === 0 && fort === 384 ? .16 : t % 384 === 0 ? .11 : t % 96 === 0 ? (ecart < 96 ? .085 : .05) : t % 24 === 0 ? (ecart < 24 ? .07 : .038) : .032;
+    x.fillStyle = encre(C.clair ? force * 1.15 : force); x.fillRect(Math.round(a), haut, 1, bas - haut);
+  }
+}
 export function boiteRonde(x, a, b, l, h, r) { x.beginPath(); x.roundRect(a, b, Math.max(1, l), h, Math.min(r, Math.max(1, l) / 2)); }
 
-/** Règle des mesures, commune au piano roll et à la playlist. */
-export function dessinerRegle(x, { gauche, haut, hauteur, l, px, sx, limite }) {
+/** Règle des mesures, commune au piano roll et à la playlist. En zoomant : mesures, temps, pas, puis millisecondes à l'intérieur du pas. */
+export function dessinerRegle(x, { gauche, haut, hauteur, l, px, sx, limite, vitesse }) {
   x.save(); x.beginPath(); x.rect(gauche, 0, l - gauche, haut + hauteur); x.clip();
-  x.font = '600 11.5px "Segoe UI Variable Text","Segoe UI",sans-serif'; x.textBaseline = 'middle';
-  let saut = 1; while (saut * 384 * px < 34) saut *= 2;
-  const temps = 96 * px > 46;
-  for (let m = Math.floor(sx / px / 384 / saut) * saut; ; m += saut) {
-    const X = gauche + m * 384 * px - sx; if (X > l) break;
-    x.fillStyle = m * 384 >= (limite ?? Infinity) ? '#63656F' : '#C9C9CF'; x.fillText(m + 1, X + 5, haut + hauteur / 2 + .5);
-    x.fillStyle = 'rgba(255,255,255,.2)'; x.fillRect(Math.round(X), haut + 4, 1, hauteur - 4);
-    if (temps && saut === 1) for (let t = 1; t < 4; t++) { const T = X + t * 96 * px; x.fillStyle = '#7C7E88'; x.fillText(`${m + 1}.${t + 1}`, T + 4, haut + hauteur / 2 + .5); x.fillStyle = 'rgba(255,255,255,.09)'; x.fillRect(Math.round(T), haut + hauteur - 7, 1, 7); }
+  x.font = '600 11px "Segoe UI Variable Text","Segoe UI",sans-serif'; x.textBaseline = 'middle'; const y = haut + hauteur / 2 + .5, bas = haut + hauteur;
+  const ecart = grilleAuto(px, 50, 3072), saut = Math.max(ecart, 24), pas = ecart < 24 ? ecart : 0, rang = (t) => (t % 384 === 0 ? 3 : t % 96 === 0 ? 2 : 1);
+  for (let i = Math.floor(sx / px / saut); ; i++) {
+    const t = i * saut, X = gauche + t * px - sx; if (X > l) break; const r = rang(t), m = Math.floor(t / 384) + 1, b = Math.floor(t % 384 / 96) + 1, p = Math.floor(t % 96 / 24) + 1;
+    x.fillStyle = encre(r === 3 ? .2 : .1); x.fillRect(Math.round(X), r === 3 ? haut + 4 : bas - 8, 1, r === 3 ? hauteur - 4 : 8); x.fillStyle = t >= (limite ?? Infinity) ? encre(.32) : r === 3 ? C.doux : C.pale; x.fillText(r === 3 ? m : r === 2 ? `${m}.${b}` : `${m}.${b}.${p}`, X + 5, y);
+    if (pas) for (let j = Math.max(1, Math.floor((sx - 80 - t * px) / px / pas)); j * pas < 24; j++) { const Z = X + j * pas * px; if (Z > l) break; x.fillStyle = encre(.08); x.fillRect(Math.round(Z), bas - 6, 1, 6); x.fillStyle = C.pale; x.fillText(`+${nombre(Math.round(j * pas / vitesse * 1e5) / 100)} ms`, Z + 4, y); }
   }
   x.restore();
 }

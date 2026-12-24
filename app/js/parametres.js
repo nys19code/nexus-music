@@ -1,11 +1,13 @@
-// Paramètres : sortie et entrée son, leurs débits, et la langue. Tout s'applique tout de suite.
+// Paramètres : apparence, langue, son et claviers MIDI. Tout s'applique tout de suite.
 import { preferences as p, garderPreferences } from './preferences.js';
 import { t, nombre } from './langue.js';
-import { RACINE } from './modele.js';
+import { RACINE, quand } from './modele.js';
 import { $, creer, icone, avis } from './ui.js';
+import { TEINTES, appliquerTheme } from './theme.js';
+import { claviers, choisirMidi } from './jeu.js';
 
 const DEBITS = [44100, 48000, 88200, 96000, 192000];
-let moteur, actions, essaiMicro = null;
+let moteur, actions, essaiMicro = null, partie = 'apparence';
 
 /* ---------- appareils ---------- */
 /** Les appareils branchés, sans les doublons « par défaut » que Windows ajoute. */
@@ -27,13 +29,18 @@ async function brancherSortie() {
 async function changerDebit(v) {
   const avant = p.debitSortie; p.debitSortie = v;
   const ctx = creerContexte(); if (v && ctx.sampleRate !== v) { p.debitSortie = avant; ctx.close(); avis(t('Ce débit ne marche pas avec cette sortie.')); return; }
-  garderPreferences(); await moteur.changerContexte(ctx); await brancherSortie(); actions.debitChange();
+  garderPreferences(); await actions.avantDebit(); await moteur.changerContexte(ctx); await brancherSortie(); actions.debitChange();
 }
 
 export async function installerParametres(m, a) {
   moteur = m; actions = a; $('#parametres').addEventListener('click', ouvrirParametres);
-  navigator.mediaDevices.addEventListener('devicechange', async () => { await brancherSortie(); $('.parametres')?.actualiser(); });
+  navigator.mediaDevices.addEventListener('devicechange', async () => { await brancherSortie(); $('.parametres')?.actualiser?.(); }); quand('midi', () => $('.parametres')?.actualiser?.());
   await brancherSortie();
+}
+
+/** Ouvre l'entrée son choisie dans les paramètres, sans les traitements prévus pour les appels, qui abîment la voix chantée. */
+export async function ouvrirMicro({ mono = false } = {}) {
+  const d = trouver(await appareils('audioinput'), p.entree); return navigator.mediaDevices.getUserMedia({ audio: { ...(d ? { deviceId: { exact: d.deviceId } } : {}), ...(p.debitEntree ? { sampleRate: { ideal: p.debitEntree } } : {}), ...(mono ? { channelCount: { ideal: 1 }, latency: { ideal: .005 } } : {}), echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
 }
 
 /* ---------- essai du micro : seulement sur demande, rien n'est enregistré ---------- */
@@ -42,8 +49,7 @@ async function testerMicro(barre, texte, bouton) {
   if (essaiMicro) return arreterMicro();
   const e = essaiMicro = { fin: () => { barre.style.transform = 'scaleX(0)'; texte.textContent = ''; bouton.textContent = t('Tester'); } }; bouton.textContent = t('Arrêter');
   try {
-    const d = trouver(await appareils('audioinput'), p.entree);
-    e.flux = await navigator.mediaDevices.getUserMedia({ audio: { ...(d ? { deviceId: { exact: d.deviceId } } : {}), ...(p.debitEntree ? { sampleRate: { ideal: p.debitEntree } } : {}), echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    e.flux = await ouvrirMicro();
     if (essaiMicro !== e) { e.flux.getTracks().forEach((x) => x.stop()); return; }
     e.ctx = new AudioContext(p.debitEntree ? { sampleRate: p.debitEntree } : {}); const a = e.ctx.createAnalyser(), v = new Float32Array(a.fftSize); e.ctx.createMediaStreamSource(e.flux).connect(a);
     texte.textContent = t('Parle ou joue : la barre doit bouger. Reçu à {n} kHz.', { n: nombre(e.ctx.sampleRate / 1000) }); let niveau = 0;
@@ -63,14 +69,23 @@ export function ouvrirParametres() {
     const valeur = (l, pref) => (pref ? trouver(l, pref)?.deviceId ?? 'absent' : ''), garder = (champ, l) => (v) => { if (v === 'absent') return; const x = l.find((y) => y.deviceId === v); p[champ] = x ? { id: x.deviceId, nom: x.label } : null; garderPreferences(); };
     const debits = [[0, t('Automatique')], ...DEBITS.map((v) => [v, t('{n} kHz', { n: nombre(v / 1000) })])];
     const barre = creer('i'), texte = creer('p', { role: 'status' }), micro = creer('button', { class: 'petit', id: 'tester-entree', onclick: () => testerMicro(barre, texte, micro) }, t('Tester')), rien = () => creer('span');
-    corps.replaceChildren(
-      ...choix(t('Sortie son'), 'sortie-son', liste(sorties, p.sortie), valeur(sorties, p.sortie), async (v) => { garder('sortie', sorties)(v); await brancherSortie(); }), creer('button', { class: 'petit', id: 'tester-sortie', onclick: testerSortie }, t('Tester')),
-      ...choix(t('Débit de sortie'), 'debit-sortie', debits, p.debitSortie, async (v) => { await changerDebit(+v); remplir(); }), rien(), creer('p', {}, t('Un débit plus haut demande plus de travail à l’ordinateur. En cas de doute, garde Automatique.')), creer('hr'),
-      ...choix(t('Entrée son'), 'entree-son', liste(entrees, p.entree), valeur(entrees, p.entree), (v) => { garder('entree', entrees)(v); arreterMicro(); }), micro,
-      ...choix(t('Débit d’entrée'), 'debit-entree', debits, p.debitEntree, (v) => { p.debitEntree = +v; garderPreferences(); arreterMicro(); }), rien(), creer('div', { class: 'niveau-micro' }, barre), texte, creer('p', {}, t('L’enregistrement n’existe pas encore dans Nexus Music : ces choix sont gardés pour son arrivée.')), creer('hr'),
-      creer('span', { id: 'titre-langue' }, t('Langue')), creer('div', { class: 'bascule', role: 'radiogroup', 'aria-labelledby': 'titre-langue' }, ...[['fr', 'Français'], ['en', 'English']].map(([l, nom]) => creer('button', { role: 'radio', 'aria-checked': p.langue === l, lang: l, onclick: () => { if (p.langue === l) return; actions.langue(l); entete(); remplir().then(() => $(`.parametres [lang=${l}]`)?.focus()); } }, nom))));
+    const bascule = (id, nom, options, valeur, faire) => [creer('span', { id }, nom), creer('div', { class: 'bascule', role: 'radiogroup', 'aria-labelledby': id }, ...options.map(([v, n, attributs]) => creer('button', { role: 'radio', 'aria-checked': valeur() === v, 'data-valeur': v, ...attributs, onclick: () => { if (valeur() === v) return; faire(v); Promise.resolve(remplir()).then(() => $(`.parametres [data-valeur="${v}"]`)?.focus()); } }, n)))];
+    const teinter = (c) => { p.couleur = c; garderPreferences(); appliquerTheme(); }, pastille = (c, nom) => creer('button', { class: `teinte${c ? '' : ' neutre'}`, role: 'radio', 'aria-checked': p.couleur === c, 'aria-label': nom, 'data-teinte': c ?? 'neutre', style: c ? `--c:${c}` : null, onclick: () => { teinter(c); remplir(); } });
+    const libre = p.couleur && !TEINTES.includes(p.couleur), champ = creer('input', { type: 'color', value: p.couleur ?? '#5B8DEF', 'aria-label': t('Choisir une autre couleur'), oninput: () => teinter(champ.value.toUpperCase()), onchange: () => remplir() }), clv = claviers(), midi = p.midi && clv.find((x) => x.id === p.midi.id || x.name === p.midi.nom);
+    const parties = {
+      apparence: () => [...bascule('titre-theme', t('Thème'), [['sombre', t('Sombre')], ['clair', t('Clair')], ['systeme', t('Comme Windows')]], () => p.theme, (v) => { p.theme = v; garderPreferences(); appliquerTheme(); }),
+        creer('span', { id: 'titre-couleur' }, t('Couleur')), creer('div', { class: 'teintes', role: 'radiogroup', 'aria-labelledby': 'titre-couleur' }, pastille(null, t('Neutre')), ...TEINTES.map((c, i) => pastille(c, t('Couleur {n}', { n: i + 1 }))), creer('label', { class: `teinte libre${libre ? ' prise' : ''}`, 'data-aide': 'Choisir une autre couleur', style: libre ? `--c:${p.couleur}` : null }, champ)), creer('hr'),
+        ...bascule('titre-langue', t('Langue'), [['fr', 'Français', { lang: 'fr' }], ['en', 'English', { lang: 'en' }]], () => p.langue, (l) => { actions.langue(l); entete(); })],
+      son: () => [...choix(t('Sortie son'), 'sortie-son', liste(sorties, p.sortie), valeur(sorties, p.sortie), async (v) => { garder('sortie', sorties)(v); await brancherSortie(); }), creer('button', { class: 'petit', id: 'tester-sortie', onclick: testerSortie }, t('Tester')),
+        ...choix(t('Débit de sortie'), 'debit-sortie', debits, p.debitSortie, async (v) => { await changerDebit(+v); remplir(); }), rien(), creer('p', {}, t('Un débit plus haut demande plus de travail à l’ordinateur. En cas de doute, garde Automatique.')), creer('hr'),
+        ...choix(t('Entrée son'), 'entree-son', liste(entrees, p.entree), valeur(entrees, p.entree), (v) => { garder('entree', entrees)(v); arreterMicro(); }), micro,
+        ...choix(t('Débit d’entrée'), 'debit-entree', debits, p.debitEntree, (v) => { p.debitEntree = +v; garderPreferences(); arreterMicro(); }), rien(), creer('div', { class: 'niveau-micro' }, barre), texte, creer('p', {}, t('Cette entrée sert à enregistrer ta voix. Mets un casque : sinon le micro enregistre aussi la musique.'))],
+      midi: () => [...choix(t('Clavier MIDI'), 'clavier-midi', [['', t('Tous ceux qui sont branchés')], ...clv.map((x) => [x.id, x.name]), ...(p.midi && !midi ? [['absent', t('{nom} (débranché)', { nom: p.midi.nom })]] : [])], p.midi ? midi?.id ?? 'absent' : '', (v) => { if (v !== 'absent') choisirMidi(clv.find((x) => x.id === v) ?? null); }), rien(),
+        creer('p', {}, clv.length ? t('Joue : le son choisi dans le channel rack répond, ou l’instrument dont la page est ouverte.') : t('Aucun clavier MIDI branché. Branche-le quand tu veux : il est reconnu tout de suite.'))],
+    };
+    corps.dataset.partie = partie; corps.replaceChildren(...parties[partie]());
   };
-  const entete = () => { d.querySelector('header')?.remove(); d.prepend(creer('header', {}, creer('h2', {}, t('Paramètres')), creer('button', { class: 'rond', 'aria-label': t('Fermer'), html: icone('fermer'), onclick: () => d.close() }))); };
+  const entete = () => { d.querySelector('header')?.remove(); d.querySelector('.parties')?.remove(); d.prepend(creer('header', {}, creer('h2', {}, t('Paramètres')), creer('button', { class: 'rond', 'aria-label': t('Fermer'), html: icone('fermer'), onclick: () => d.close() })), creer('div', { class: 'bascule parties', role: 'tablist' }, ...[['apparence', 'Apparence'], ['son', 'Son'], ['midi', 'Clavier MIDI']].map(([v, nom]) => creer('button', { role: 'tab', 'data-partie': v, 'aria-selected': partie === v, onclick: () => { partie = v; entete(); remplir(); $(`.parametres [data-partie=${v}]`)?.focus(); } }, t(nom))))); };
   d.append(corps); entete(); d.actualiser = remplir;
   d.addEventListener('close', () => { arreterMicro(); moteur.toutCouper((v) => v.canal === 'libre'); d.remove(); }); d.addEventListener('pointerdown', (e) => { if (e.target === d) d.close(); });
   document.body.append(d); d.showModal(); remplir();

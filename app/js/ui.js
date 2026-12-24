@@ -1,6 +1,7 @@
 // Petites pièces d'interface partagées : menus, boutons rotatifs, dialogues, infobulles.
 import { borne, COULEURS } from './modele.js';
 import { t } from './langue.js';
+import { C, melange } from './theme.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -21,6 +22,25 @@ export function trajet(a, b, fn, ecart = 7) { const n = Math.max(1, Math.ceil(Ma
 /* ---------- menus ---------- */
 let ouvert = null;
 export function fermerMenu(rendre = false) { if (!ouvert) return; const o = ouvert; ouvert = null; o.boite.remove(); o.ancre?.setAttribute?.('aria-expanded', 'false'); if (rendre) o.ancre?.focus?.(); }
+function montrer(boite, ancre) {
+  document.body.append(boite);
+  const r = ancre.getBoundingClientRect(), b = boite.getBoundingClientRect(); let y = r.bottom + 6; if (y + b.height > innerHeight - 8) y = Math.max(8, r.top - 6 - b.height);
+  boite.style.left = `${borne(r.left, 8, innerWidth - b.width - 8)}px`; boite.style.top = `${y}px`;
+  ouvert = { boite, ancre }; ancre.setAttribute?.('aria-expanded', 'true'); cacherBulle();
+}
+/** Ancre à la place de la souris, pour un clic droit. */
+export const souris = (e) => { const r = { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY - 4 }; return { getBoundingClientRect: () => r }; };
+/** Petite fenêtre de réglages accrochée à un bouton ou à la souris. */
+export function fiche(ancre, titre, ...contenu) {
+  const meme = ouvert?.ancre === ancre; fermerMenu(); if (meme) return null; const boite = creer('div', { class: 'menu fiche', role: 'dialog', 'aria-label': titre }, creer('h3', {}, titre), ...contenu); montrer(boite, ancre);
+  boite.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); fermerMenu(true); } if (e.key !== ' ' || e.target.matches('input:not([type=range]), button')) e.stopPropagation(); }); return boite;
+}
+/** Une ligne « nom, curseur, valeur » pour une fiche. Double-clic : valeur de départ. */
+export function curseur({ nom, min, max, pas = .01, depart, lire, ecrire, finir, texte }) {
+  const valeur = creer('output'), i = creer('input', { type: 'range', min, max, step: pas, 'aria-label': nom }), montrerValeur = () => { valeur.textContent = texte(lire()); i.style.setProperty('--p', (lire() - min) / (max - min || 1)); };
+  i.value = lire(); montrerValeur(); i.addEventListener('input', () => { ecrire(+i.value); montrerValeur(); }); i.addEventListener('change', () => finir()); i.addEventListener('dblclick', () => { ecrire(depart); i.value = depart; montrerValeur(); finir(); });
+  return creer('label', { class: 'ligne-curseur' }, creer('span', {}, nom), i, valeur);
+}
 /** Lignes : { nom, raccourci, faire, coche, couleur, danger, inactif }, '-' pour un trait, { couleurs, choisie, faire } pour une palette. */
 export function menu(ancre, lignes) {
   const meme = ouvert?.ancre === ancre; fermerMenu(); if (meme) return;
@@ -30,10 +50,7 @@ export function menu(ancre, lignes) {
     else if (l.couleurs) boite.append(creer('div', { class: 'palette' }, ...COULEURS.map((c, i) => creer('button', { role: 'menuitem', 'aria-label': t('Couleur {n}', { n: i + 1 }), style: `--c:${c}`, 'aria-current': c === l.choisie, onclick: () => { fermerMenu(); l.faire(c); } }))));
     else boite.append(creer('button', { role: 'menuitem', class: l.danger ? 'danger' : null, disabled: !!l.inactif, 'aria-current': !!l.coche, onclick: () => { fermerMenu(); l.faire(); } }, l.couleur ? creer('i', { style: `--c:${l.couleur}` }) : null, creer('span', {}, l.nom), l.raccourci ? creer('kbd', {}, l.raccourci) : null));
   }
-  document.body.append(boite);
-  const r = ancre.getBoundingClientRect(), b = boite.getBoundingClientRect(); let y = r.bottom + 6; if (y + b.height > innerHeight - 8) y = Math.max(8, r.top - 6 - b.height);
-  boite.style.left = `${borne(r.left, 8, innerWidth - b.width - 8)}px`; boite.style.top = `${y}px`;
-  ouvert = { boite, ancre }; ancre.setAttribute('aria-expanded', 'true'); cacherBulle();
+  montrer(boite, ancre);
   boite.addEventListener('keydown', (e) => {
     const b = $$('button:not(:disabled)', boite), i = b.indexOf(document.activeElement);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); b[(i + (e.key === 'ArrowDown' ? 1 : -1) + b.length) % b.length].focus(); }
@@ -97,10 +114,5 @@ export function renommer(cible, valeur, finir) {
 let effacerAvis = 0;
 export function avis(texte) { $('.avis')?.remove(); const a = creer('div', { class: 'avis', role: 'status' }, texte); document.body.append(a); clearTimeout(effacerAvis); effacerAvis = setTimeout(() => a.remove(), 4200); }
 
-const cacheMelange = new Map();
-/** Mélange une couleur avec le fond ; sert aux dessins des toiles. */
-export function teinte(hex, force, fond = '#17181D') {
-  const cle = hex + force + fond; let r = cacheMelange.get(cle); if (r) return r;
-  const l = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), a = l(hex), b = l(fond);
-  r = `rgb(${a.map((v, i) => Math.round(v * force + b[i] * (1 - force))).join(',')})`; cacheMelange.set(cle, r); return r;
-}
+/** Mélange une couleur avec le fond des panneaux ; sert aux dessins des toiles. */
+export const teinte = (hex, force, fond = C.panneau) => melange(hex, fond, force);

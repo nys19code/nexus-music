@@ -3,41 +3,51 @@
 Un studio de musique pour Windows : la façon de travailler de FL Studio (des motifs qu'on assemble), dans une seule fenêtre claire et facile à prendre en main.
 
 ![La playlist, seule à l'ouverture](captures/playlist.png)
+![Table de mixage et plugins](captures/mixage.png)
+![La page d'un instrument](captures/instrument.png)
 ![Channel rack](captures/channel-rack.png)
 ![Piano roll](captures/piano-roll.png)
 ![Bibliothèque](captures/bibliotheque.png)
+![Thème clair, en bleu](captures/theme-clair.png)
 
 ## Ce que fait l'application
 
-À l'ouverture, seulement la playlist. Les boutons du bas ouvrent le channel rack, le piano roll ou la bibliothèque ; recliquer referme.
+À l'ouverture, seulement la playlist. Les boutons du bas ouvrent les panneaux : channel rack, piano roll, mixage, bibliothèque, plugins, instruments. Recliquer referme.
 
-Les trois panneaux se déplacent en glissant leur titre (ou leur bouton) : près d'un bord ils s'y accrochent, ailleurs ils flottent et s'étirent par leurs bords. Double-clic sur le titre : retour à la place d'origine. Les places sont gardées.
+Les panneaux se déplacent en glissant leur titre (ou leur bouton) : près d'un bord ils s'y accrochent, ailleurs ils flottent et s'étirent par leurs bords. Double-clic sur le titre : retour à la place d'origine. Les places sont gardées.
 
 - **Channel rack** : un son par ligne, 16 pas par mesure. Volume, position, M (couper), S (isoler), force de chaque pas, swing, remplissage automatique.
 - **Piano roll** : poser, déplacer, allonger, couper et copier des notes. Aide aux gammes, accords en un clic, notes des autres sons en gris.
-- **Playlist** : 24 pistes, et autant qu'on veut en plus. Poser les motifs sur des pistes, les répéter en tirant leur bord, les couper, les copier. Boucle sur un passage.
-- **Paramètres** : sortie et entrée son, leurs débits, langue (français ou anglais).
-- **Bibliothèque** : 73 sons intégrés, calculés par l'application, et tous ceux des dossiers de l'ordinateur que l'on choisit, rangés par genre d'après leur nom. Filtres par style (Jersey, Drill, Boom bap, Trap…) devinés d'après le nom des packs et corrigeables, recherche, écoute aux flèches, tempo et tonalité affichés. Chaque son a un nom unique à l'écran ; les fichiers gardent le leur. Au premier lancement, `Documents\FL` est ajouté s'il existe ; la roue dentée choisit les packs à montrer.
-- **Glisser un son** de la bibliothèque dans le channel rack : sur une ligne, il remplace le son en gardant ses notes et ses réglages ; ailleurs, il s'ajoute.
+- **Playlist** : 24 pistes, et autant qu'on veut en plus. Motifs et fichiers audio côte à côte (forme d'onde, volume, fondus, coupe). Clic droit sur un motif : le diviser en un motif par instrument. Boucle sur un passage.
+- **Zoom** : la grille s'affine à mesure qu'on zoome, jusqu'à la milliseconde.
+- **Micro** : le bouton rouge lance la musique trois secondes avant le curseur ; à l'arrêt, la prise se pose dans la playlist, calée sur ce qu'on entendait.
+- **Instruments** : 95 instruments rangés par famille, tous calculés par l'application. Chacun a sa page, avec un clavier (souris, lettres du clavier, clavier MIDI) et ses réglages. Ce qu'on joue pendant l'enregistrement devient un motif dans la playlist.
+- **Plugins** : les effets VST3 (64 bits) installés sur l'ordinateur se glissent sur une piste de la playlist, qui les applique à tout ce qu'elle joue. Chacun tourne dans son propre programme : s'il plante, la musique continue. Les instruments VST ne sont pas pris en charge.
+- **Table de mixage** : une colonne par son, une par piste audio, et le Master.
+- **Bibliothèque** : les sons intégrés et ceux des dossiers de l'ordinateur, rangés par genre d'après leur nom. Import de drum packs (dossier ou `.zip`), filtres par style, recherche, écoute aux flèches, tempo et tonalité affichés. Un son se glisse sur une ligne du channel rack (il la remplace), à côté (il s'ajoute) ou sur une piste. Au premier lancement, `Documents\FL` est ajouté s'il existe.
+- **Paramètres** : thème clair ou sombre, couleur au choix, langue (français ou anglais), sortie et entrée son, débits, clavier MIDI.
 - Les sons de l'ordinateur ne sont jamais modifiés ; ceux que l'on utilise sont copiés dans le projet.
-- Annuler et refaire, projets `.nxm` (sons importés compris), sauvegarde automatique.
+- Annuler et refaire, projets `.nxm` (sons compris), sauvegarde automatique.
 
-Pas encore de plugins, de table de mixage, d'enregistrement au micro ni d'export du morceau.
+Pas encore d'export du morceau.
 
 ## Raccourcis
 
 | Touche | Effet |
 | --- | --- |
 | Espace | Lecture ou pause |
+| R | Enregistrer, puis arrêter et poser la prise |
 | L | Passer de Motif à Morceau |
-| F6, F7, F8 | Ouvrir ou fermer le channel rack, le piano roll, la bibliothèque |
 | F5 | La playlist seule |
+| F6, F7, F9 | Channel rack, piano roll, mixage |
+| F8, F10, F12 | Bibliothèque, plugins, instruments |
 | P, E, D, C | Crayon, sélection, gomme, ciseaux |
 | Ctrl + , | Paramètres |
-| Clic droit | Effacer |
+| Clic droit | Le menu d'un clip ou d'un motif ; effacer dans le channel rack et le piano roll |
 | Maj + glisser | Copier |
 | Ctrl + D | Dupliquer à la suite |
 | Ctrl + molette, Alt + molette | Zoom en largeur, en hauteur |
+| 0 | Tout voir |
 | Alt en glissant | Ignorer la grille |
 
 ## Travailler sur le projet
@@ -47,6 +57,7 @@ Il faut [Node.js](https://nodejs.org) 22 ou plus récent.
 ```
 npm install
 npm run demarrer     # ouvre l'application
+npm run hote         # compile le programme qui fait tourner les plugins (outils C++ de Visual Studio)
 npm run essais       # essais complets, sans fenêtre ni son
 npm run fabriquer    # crée Application/Nexus Music.exe
 ```
