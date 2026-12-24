@@ -1,0 +1,71 @@
+:root { --texte: #F5F5F7; --doux: #CBCBD1; --pale: #9C9CA4; --rouge: #E0524D; --titre: "Segoe UI Variable Display", "Segoe UI", sans-serif; }
+* { box-sizing: border-box; margin: 0; }
+html, body { background: #000; overflow: hidden; }
+#stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #000; color: var(--texte); font-family: var(--titre); transform-origin: 0 0; }
+.scene, .plein { position: absolute; inset: 0; }
+.scene { overflow: hidden; isolation: isolate; }
+.d3 { position: absolute; inset: 0; perspective: 1800px; }
+.g3 { position: absolute; left: 960px; top: 540px; width: 0; height: 0; transform-style: preserve-3d; }
+.g3 > * { position: absolute; }
+img, canvas { display: block; } .scene > canvas { position: absolute; left: 0; top: 0; }
+.fond { background: radial-gradient(ellipse 75% 70% at 50% 50%, #1E1E22, #0C0C0E 72%); }
+
+/* textes : chaque mot monte derrière un cache */
+.ligne { position: absolute; left: 0; right: 0; text-align: center; font-weight: 700; letter-spacing: -.032em; line-height: 1.1; white-space: nowrap; }
+.ligne.g { text-align: left; }
+.w { display: inline-block; overflow: hidden; padding: .08em .06em .24em; margin: -.08em -.06em -.24em; vertical-align: top; }
+.w > i { display: inline-block; font-style: normal; }
+
+/* 1. les pas */
+.pas { border-radius: 16px; }
+.colonne { width: 114px; border-radius: 22px; background: rgba(255,255,255,.075); }
+
+/* logo et nom */
+.marque { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.marque svg { position: absolute; left: -625.5px; top: -631.4px; width: 1254px; height: 1254px; overflow: visible; }
+.onde { position: absolute; left: 960px; top: 540px; border-radius: 50%; border: 3px solid #fff; transform: translate(-50%, -50%); }
+.nom { position: absolute; left: 0; top: 0; font-size: 184px; font-weight: 400; letter-spacing: -.035em; line-height: 1.15; white-space: nowrap; }
+.nom b { font-weight: 700; }
+
+/* la vraie fenêtre */
+.fenetre { width: 1440px; height: 900px; left: -720px; top: -450px; border-radius: 16px; background: #141416; box-shadow: 0 0 0 1.500px rgba(255,255,255,.16), 0 70px 150px rgba(0,0,0,.7); transform-style: preserve-3d; }
+.fenetre > * { position: absolute; }
+.fenetre > img { left: 0; top: 0; width: 1440px; height: 900px; border-radius: 16px; }
+.clip { background-image: url(images/fenetre.webp); background-size: 1440px 900px; border-radius: 5px; }
+.tete { width: 2px; background: #fff; box-shadow: 0 0 14px rgba(255,255,255,.6); }
+.tete::before { content: ""; position: absolute; left: -4px; top: -2px; width: 10px; height: 12px; border-radius: 4px 4px 5px 5px; background: #fff; }
+.compteur { left: 722px; top: 8px; width: 100px; height: 42px; background: #141416; text-align: center; font: 700 17px/24px "Segoe UI Variable Display", sans-serif; font-variant-numeric: tabular-nums; }
+.compteur small { display: block; font: 400 11.500px/14px "Segoe UI Variable Text", sans-serif; color: var(--pale); }
+.jouer { left: 640px; top: 8px; width: 40px; height: 40px; border-radius: 50%; background: #F5F5F7; }
+.jouer::before, .jouer::after { content: ""; position: absolute; top: 12px; width: 5px; height: 16px; border-radius: 1.500px; background: #141416; left: 13px; } .jouer::after { left: 22px; }
+
+/* instruments */
+.touche { position: absolute; bottom: -8px; border-radius: 0 0 14px 14px; }
+.compte { position: absolute; left: 96px; top: 76px; font-size: 74px; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.compte small { display: block; margin-top: 6px; font-size: 34px; font-weight: 600; letter-spacing: -.01em; opacity: .72; }
+
+/* voix */
+.chiffre { position: absolute; left: 960px; top: 540px; transform-origin: 0 0; font-size: 300px; font-weight: 700; letter-spacing: -.04em; line-height: 1; }
+.chiffre span { position: absolute; transform: translate(-50%, -54%); }
+.plugin { border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1.500px rgba(255,255,255,.14), 0 60px 130px rgba(0,0,0,.75); }
+.plugin img { width: 100%; }
+
+/* mixage */
+.voie { width: 158px; height: 650px; top: 0; border-radius: 22px; background: #1E1E21; text-align: center; }
+.voie > * { position: absolute; }
+.voie .teinte { left: 54px; width: 50px; top: 22px; height: 7px; border-radius: 4px; }
+.voie .titre { left: 0; right: 0; top: 42px; font-size: 25px; font-weight: 650; letter-spacing: -.01em; }
+.voie .ms { top: 90px; width: 48px; height: 42px; border-radius: 11px; background: rgba(255,255,255,.09); color: var(--pale); font-size: 21px; font-weight: 650; line-height: 41px; }
+.voie .rail { top: 160px; width: 11px; height: 460px; border-radius: 6px; background: rgba(255,255,255,.1); overflow: hidden; }
+.voie .rail i { position: absolute; left: 0; right: 0; bottom: 0; height: 460px; }
+.voie .bouton { width: 62px; height: 30px; border-radius: 9px; background: #F5F5F7; box-shadow: 0 6px 14px rgba(0,0,0,.45); left: 82px; }
+.voie .bouton::after { content: ""; position: absolute; left: 9px; right: 9px; top: 13px; height: 4px; border-radius: 2px; background: #B9B9C0; }
+
+/* export */
+.carte { position: absolute; left: 960px; top: 560px; width: 940px; height: 236px; margin: -118px 0 0 -470px; border-radius: 40px; background: #232327; box-shadow: 0 0 0 1.500px rgba(255,255,255,.12), 0 60px 140px rgba(0,0,0,.6); }
+.carte > * { position: absolute; }
+.carte .vignette { left: 34px; top: 34px; width: 168px; height: 168px; border-radius: 28px; background: #0C0C0E; }
+.carte .fichier { left: 244px; top: 52px; font-size: 62px; font-weight: 700; letter-spacing: -.03em; white-space: nowrap; }
+.carte .taille { left: 246px; top: 138px; font-size: 36px; color: var(--pale); white-space: nowrap; }
+.puce { position: absolute; height: 74px; padding: 0 34px 0 28px; border-radius: 37px; display: flex; align-items: center; gap: 18px; background: rgba(255,255,255,.1); font-size: 34px; font-weight: 600; white-space: nowrap; }
+.puce svg { width: 32px; height: 32px; }
