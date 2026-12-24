@@ -22,7 +22,7 @@ module.exports = function installerBibliotheque({ ipcMain, dialog, fenetre, list
     };
     await voir(racine, '', 0); return trouves;
   }
-  const tout = async () => Promise.all((await lire()).map(async ({ dossier: d, pack }) => ({ dossier: d, pack: !!pack, nom: path.basename(d) || d, absent: !(await fs.stat(d).then((s) => s.isDirectory(), () => false)), fichiers: await parcourir(d) })));
+  const tout = async () => Promise.all((await lire()).map(async ({ dossier: d, pack }) => ({ dossier: d, pack: !!pack, nom: path.basename(d) || d, absent: !(await fs.stat(d).then((s) => s.isDirectory(), () => false)), fichiers: (await parcourir(d)).sort() }))); // toujours le même ordre : deux sons jumeaux gardent chacun leur nom d'une ouverture à l'autre
 
   ipcMain.handle('biblio:lire', tout);
   ipcMain.handle('biblio:ajouter', async (_, { titre }) => {

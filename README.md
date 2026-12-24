@@ -28,7 +28,7 @@ Dans un projet, seulement la playlist. Les boutons du bas ouvrent les panneaux :
 Les panneaux se déplacent en glissant leur titre (ou leur bouton) : près d'un bord ils s'y accrochent, ailleurs ils flottent et s'étirent par leurs bords. Double-clic sur le titre : retour à la place d'origine. Les places sont gardées.
 
 - **Channel rack** : un son par ligne, 16 pas par mesure. Volume, position, M (couper), S (isoler), force de chaque pas, swing, remplissage automatique.
-- **Piano roll** : poser, déplacer, allonger, couper et copier des notes. Aide aux gammes, accords en un clic, notes des autres sons en gris.
+- **Piano roll** : poser, déplacer, allonger, couper et copier des notes. Aide aux gammes, accords en un clic, notes des autres sons en gris. La touche H rend le jeu plus humain : on règle le décalage, la force et la durée, sur la sélection ou sur toutes les notes du son.
 - **Playlist** : 24 pistes, et autant qu'on veut en plus. Motifs et fichiers audio côte à côte (forme d'onde, volume, fondus, coupe). Clic droit sur un motif : le diviser en un motif par instrument. Boucle sur un passage.
 - **Zoom** : la grille s'affine à mesure qu'on zoome, jusqu'à la milliseconde.
 - **Micro** : le bouton rouge lance la musique trois secondes avant le curseur ; à l'arrêt, la prise se pose dans la playlist, calée sur ce qu'on entendait.
@@ -54,6 +54,7 @@ Les panneaux se déplacent en glissant leur titre (ou leur bouton) : près d'un 
 | F6, F7, F9 | Channel rack, piano roll, mixage |
 | F8, F10, F12 | Bibliothèque, plugins, instruments |
 | P, E, D, C | Crayon, sélection, gomme, ciseaux |
+| H | Dans le piano roll : rendre plus humain |
 | Ctrl + E | Exporter en audio |
 | Ctrl + H | L'accueil |
 | Ctrl + , | Paramètres |

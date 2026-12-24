@@ -1,5 +1,5 @@
 // Channel rack : une ligne par son, un bouton par pas.
-import { etat, quand, signaler, valider, motifActif, canalActif, notesDe, enPas, basculerPas, longueur, supprimerCanal, identifiant, borne, PAS, RACINE, MESURE } from './modele.js';
+import { etat, quand, signaler, valider, motifActif, canalActif, notesDe, enPas, pasDe, basculerPas, longueur, supprimerCanal, identifiant, borne, PAS, RACINE, MESURE } from './modele.js';
 import { t } from './langue.js';
 import { $, $$, creer, icone, menu, souris, rotatif, renommer, teinte, trajet } from './ui.js';
 
@@ -76,7 +76,7 @@ function peindre(c) {
   const m = motifActif(), l = m.notes[c.id] ?? [], simple = enPas(l), pas = $('.pas', r), toile = $('canvas', pas);
   r.classList.toggle('notes', !simple); toile.hidden = simple;
   if (simple) {
-    const allumes = new Map(l.map((n) => [n.t / PAS, n.v]));
+    const allumes = new Map(l.map((n) => [pasDe(n), n.v]));
     for (const b of pas.children) if (b !== toile) { const v = allumes.get(+b.dataset.pas); b.classList.toggle('oui', v != null); b.setAttribute('aria-pressed', v != null); b.style.setProperty('--v', v ?? 0); }
     return;
   }
@@ -90,7 +90,7 @@ function peindre(c) {
 function gestes() {
   let geste = null; const cible = (q) => { const b = document.elementFromPoint(q.x, q.y)?.closest?.('[data-pas]'); return b && boite.contains(b) ? b : null; };
   const canalDe = (b) => etat.projet.canaux.find((c) => c.id === b.closest('.rangee').dataset.canal);
-  const doser = (b, e) => { const n = notesDe(motifActif(), canalDe(b).id).find((x) => x.t === b.dataset.pas * PAS); if (!n) return; const r = b.getBoundingClientRect(); n.v = borne(1 - (e.clientY - r.top) / r.height, .05, 1); b.style.setProperty('--v', n.v); };
+  const doser = (b, e) => { const n = notesDe(motifActif(), canalDe(b).id).find((x) => pasDe(x) === +b.dataset.pas); if (!n) return; const r = b.getBoundingClientRect(); n.v = borne(1 - (e.clientY - r.top) / r.height, .05, 1); b.style.setProperty('--v', n.v); };
   boite.addEventListener('contextmenu', (e) => e.preventDefault());
   boite.addEventListener('pointerdown', (e) => {
     if (e.target.tagName === 'CANVAS') { const c = canalDe(e.target); choisirCanal(c); actions.ouvrir('piano'); return; }

@@ -1,7 +1,8 @@
 // Piano roll : les notes d'un son dans le motif ouvert.
-import { etat, quand, signaler, valider, motifActif, canalActif, notesDe, longueur, changerMesures, borne, nomNote, arrondi, vitesse, PAS, TEMPS, MESURE, RACINE, TOUCHE_MIN, TOUCHE_MAX, MESURES_MAX } from './modele.js';
+import { etat, quand, signaler, valider, motifActif, canalActif, notesDe, longueur, changerMesures, borne, nomNote, JEU, arrondi, vitesse, PAS, TEMPS, MESURE, RACINE, TOUCHE_MIN, TOUCHE_MAX, MESURES_MAX } from './modele.js';
 import { t as tr } from './langue.js';
-import { $, creer, icone, teinte, trajet } from './ui.js';
+import { $, creer, icone, teinte, trajet, fermerMenu } from './ui.js';
+import { ouvrirHumain, annulerHumain } from './humain.js';
 import { Toile, grilleAuto, ecartLisible, dessinerGrille, boiteRonde, dessinerRegle } from './toile.js';
 import { C, encre, melange } from './theme.js';
 import { touchesTenues } from './jeu.js';
@@ -173,14 +174,15 @@ export class Piano {
 
   /* ---------- commandes du clavier ---------- */
   commande(nom, val) {
+    if (nom === 'humaniser') { ouvrirHumain(this); return true; } if (nom === 'rien' && annulerHumain()) return true; fermerMenu(); // une fenêtre de réglages ouverte garde d'abord ce qu'elle montre
     const l = [...this.choix], dep = this.notes;
     if (nom === 'tout') { this.choix = new Set(dep); this.vue.invalider(); return true; }
-    if (nom === 'coller') { if (!Piano.presse?.length) return false; const t0 = this.moteur.enLecture ? 0 : this.sousCaler(this.moteur.tick(), TEMPS), c = Piano.presse.map((n) => ({ ...n, t: n.t + t0 })); dep.push(...c); this.choix = new Set(c); this.allonger(); valider('notes', 'mesures'); return true; }
+    if (nom === 'coller') { if (!Piano.presse?.length) return false; const t0 = this.moteur.enLecture ? 0 : this.sousCaler(this.moteur.tick(), TEMPS), c = Piano.presse.map((n) => ({ ...n, t: Math.max(0, n.t + t0) })); dep.push(...c); this.choix = new Set(c); this.allonger(); valider('notes', 'mesures'); return true; }
     if (nom === 'rien') { this.choix.clear(); this.vue.invalider(); return true; }
     const vise = l.length ? l : nom === 'quantifier' ? dep : []; if (!vise.length) return false;
-    if (nom === 'copier' || nom === 'couper') { const t0 = this.sousCaler(Math.min(...vise.map((n) => n.t)), TEMPS); Piano.presse = vise.map((n) => ({ ...n, t: n.t - t0 })); if (nom === 'copier') return true; }
+    if (nom === 'copier' || nom === 'couper') { const t0 = this.sousCaler(Math.min(...vise.map((n) => n.t)) + JEU, TEMPS); /* une note à peine en avance compte pour son temps */ Piano.presse = vise.map((n) => ({ ...n, t: n.t - t0 })); if (nom === 'copier') return true; }
     if (nom === 'effacer' || nom === 'couper') { this.motif.notes[this.canal.id] = dep.filter((n) => !this.choix.has(n)); this.choix.clear(); }
-    if (nom === 'dupliquer') { const a = Math.min(...vise.map((n) => n.t)), b = Math.max(...vise.map((n) => n.t + n.d)), e = Math.max(TEMPS, Math.ceil((b - this.sousCaler(a, TEMPS)) / TEMPS) * TEMPS), c = vise.map((n) => ({ ...n, t: n.t + e })); dep.push(...c); this.choix = new Set(c); this.allonger(); }
+    if (nom === 'dupliquer') { const a = Math.min(...vise.map((n) => n.t)) + JEU, b = Math.max(...vise.map((n) => n.t + n.d)) - JEU, e = Math.max(TEMPS, Math.ceil((b - this.sousCaler(a, TEMPS)) / TEMPS) * TEMPS), c = vise.map((n) => ({ ...n, t: n.t + e })); dep.push(...c); this.choix = new Set(c); this.allonger(); }
     if (nom === 'quantifier') for (const n of vise) n.t = this.caler(n.t, this.pasGrille === LIBRE ? PAS : this.pasGrille);
     if (nom === 'monter') { const ks = vise.map((n) => n.k), d = borne(val, TOUCHE_MIN - Math.min(...ks), TOUCHE_MAX - Math.max(...ks)); for (const n of vise) n.k += d; if (d) this.jouer(vise.filter((n) => n.t === vise[0].t).slice(0, 6).map((n) => n.k)); this.presse = []; }
     if (nom === 'avancer') { const d = Math.max(val * this.pasGrille, -Math.min(...vise.map((n) => n.t))); for (const n of vise) n.t = arrondi(n.t + d); this.allonger(); }

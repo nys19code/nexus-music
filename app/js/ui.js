@@ -21,7 +21,7 @@ export function trajet(a, b, fn, ecart = 7) { const n = Math.max(1, Math.ceil(Ma
 
 /* ---------- menus ---------- */
 let ouvert = null;
-export function fermerMenu(rendre = false) { if (!ouvert) return; const o = ouvert; ouvert = null; o.boite.remove(); o.ancre?.setAttribute?.('aria-expanded', 'false'); if (rendre) o.ancre?.focus?.(); }
+export function fermerMenu(rendre = false) { if (!ouvert) return; const o = ouvert; ouvert = null; o.boite.remove(); o.ancre?.setAttribute?.('aria-expanded', 'false'); if (rendre) o.ancre?.focus?.(); o.boite.quandFerme?.(); }
 function montrer(boite, ancre) {
   document.body.append(boite);
   const r = ancre.getBoundingClientRect(), b = boite.getBoundingClientRect(); let y = r.bottom + 6; if (y + b.height > innerHeight - 8) y = Math.max(8, r.top - 6 - b.height);

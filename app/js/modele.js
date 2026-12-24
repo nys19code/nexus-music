@@ -69,8 +69,11 @@ export const finMorceau = () => Math.max(MESURE, ...etat.projet.clips.filter((c)
 /** Une copie d'un clip, avec ses propres points si c'est une automation. */
 export const copieClip = (c, extra = {}) => ({ ...c, ...(c.pts ? { pts: structuredClone(c.pts) } : {}), id: identifiant(), ...extra });
 
-/** Un canal s'affiche en pas tant que ses notes tiennent toutes sur la grille, à la hauteur d'origine. */
-export const enPas = (notes) => !notes || notes.every((n) => n.k === RACINE && n.d === PAS && n.t % PAS === 0);
+/** De combien une note rendue plus humaine peut s'écarter de sa place, en ticks. Moins qu'un 1/64 : une note calée exprès entre deux pas n'est jamais prise pour un pas. */
+export const JEU = 5.5;
+export const pasDe = (n) => Math.round(n.t / PAS);
+/** Un canal s'affiche en pas tant que ses notes tiennent sur la grille, une par pas, à la hauteur d'origine ; un petit décalage humain ne compte pas. */
+export const enPas = (notes) => !notes || (notes.every((n) => n.k === RACINE && Math.abs(n.d - PAS) <= JEU && Math.abs(n.t - pasDe(n) * PAS) <= JEU) && new Set(notes.map(pasDe)).size === notes.length);
 
 /* ---------- historique ---------- */
 let courant = '', passe = [], futur = [];
@@ -157,8 +160,8 @@ export function verifier(p) {
 
 /* ---------- actions partagées ---------- */
 export function basculerPas(m, canal, pas, allumer, v = .8) {
-  const l = notesDe(m, canal), t = pas * PAS, i = l.findIndex((n) => n.t === t);
-  if (allumer && i < 0) l.push({ t, d: PAS, k: RACINE, v });
+  const l = notesDe(m, canal), i = l.findIndex((n) => pasDe(n) === pas);
+  if (allumer && i < 0) l.push({ t: pas * PAS, d: PAS, k: RACINE, v });
   if (!allumer && i >= 0) l.splice(i, 1);
 }
 
