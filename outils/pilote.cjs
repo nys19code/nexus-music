@@ -2,6 +2,7 @@
 const os = require('os'), fs = require('fs'), path = require('path');
 const donnees = process.env.NEXUS_MUSIC_ESSAI ??= fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-music-essai-'));
 const { app, BrowserWindow } = require('electron');
+app.commandLine.appendSwitch('lang', 'fr'); app.commandLine.appendSwitch('use-fake-device-for-media-stream'); // faux micro et fausses sorties : les essais n'écoutent jamais le vrai micro
 require('../principal.cjs');
 const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
 

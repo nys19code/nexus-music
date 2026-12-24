@@ -7,13 +7,22 @@ const gainDe = (v) => v * v * 1.25; // course de volume plus naturelle à l'orei
 
 export class Moteur {
   constructor(ctx) {
-    this.ctx = ctx; this.canaux = new Map(); this.voix = new Set(); this.ancres = []; this.enLecture = false; this.metronome = false;
-    this.position = { motif: 0, morceau: 0 }; this.quandFini = null;
+    this.voix = new Set(); this.ancres = []; this.enLecture = false; this.metronome = false;
+    this.position = { motif: 0, morceau: 0 }; this.quandFini = null; this.installer(ctx);
+  }
+  /** Construit le chemin du son : canaux → volume général → limiteur → sortie. */
+  installer(ctx) {
+    this.ctx = ctx; this.canaux = new Map();
     this.maitre = ctx.createGain(); this.limiteur = ctx.createDynamicsCompressor(); this.sortie = ctx.createGain(); this.mesure = ctx.createAnalyser();
     Object.entries({ threshold: -4, knee: 3, ratio: 20, attack: .002, release: .12 }).forEach(([c, v]) => { this.limiteur[c].value = v; });
     this.sortie.gain.value = .78; this.mesure.fftSize = 1024; this.pics = new Float32Array(1024);
     this.maitre.connect(this.limiteur).connect(this.sortie).connect(this.mesure).connect(ctx.destination);
     this.synchroniser();
+  }
+
+  /** Passe à un autre contexte audio (nouveau débit) sans perdre la lecture en cours. */
+  async changerContexte(ctx) {
+    const lit = this.enLecture, avant = this.ctx; if (lit) this.arreter(); this.toutCouper(); this.voix.clear(); this.installer(ctx); await avant.close(); if (lit) this.lire();
   }
 
   /** Applique volumes, positions, muets et solos des canaux. */

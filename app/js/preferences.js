@@ -1,0 +1,9 @@
+// Réglages de l'application (pas du projet) : gardés d'une ouverture à l'autre.
+const CLE = 'preferences';
+let lu = {}; try { lu = JSON.parse(localStorage.getItem(CLE)) ?? {}; } catch { /* réglages illisibles : on repart de zéro */ }
+const appareil = (a) => (a && typeof a.id === 'string' ? { id: a.id, nom: String(a.nom ?? '') } : null), debit = (v) => (Number.isFinite(v) && v >= 8000 && v <= 192000 ? v : 0);
+export const preferences = {
+  langue: ['fr', 'en'].includes(lu.langue) ? lu.langue : navigator.language.startsWith('fr') ? 'fr' : 'en',
+  sortie: appareil(lu.sortie), entree: appareil(lu.entree), debitSortie: debit(lu.debitSortie), debitEntree: debit(lu.debitEntree), // 0 : automatique
+};
+export const garderPreferences = () => localStorage.setItem(CLE, JSON.stringify(preferences));

@@ -1,12 +1,13 @@
 // Petites pièces d'interface partagées : menus, boutons rotatifs, dialogues, infobulles.
 import { borne, COULEURS } from './modele.js';
+import { t } from './langue.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const icone = (n, c = '') => `<svg class="ic ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 export function creer(balise, attributs = {}, ...enfants) {
   const e = document.createElement(balise);
-  for (const [k, v] of Object.entries(attributs)) if (k === 'html') e.innerHTML = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v);
+  for (const [k, v] of Object.entries(attributs)) if (k === 'html') e.innerHTML = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k.startsWith('aria-') && typeof v === 'boolean') e.setAttribute(k, String(v)); else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, k === 'data-aide' ? t(v) : v);
   e.append(...enfants.filter((x) => x != null)); return e;
 }
 
@@ -22,7 +23,7 @@ export function menu(ancre, lignes) {
   const boite = creer('div', { class: 'menu', role: 'menu' });
   for (const l of lignes.filter(Boolean)) {
     if (l === '-') boite.append(creer('hr'));
-    else if (l.couleurs) boite.append(creer('div', { class: 'palette' }, ...COULEURS.map((c, i) => creer('button', { role: 'menuitem', 'aria-label': `Couleur ${i + 1}`, style: `--c:${c}`, 'aria-current': c === l.choisie, onclick: () => { fermerMenu(); l.faire(c); } }))));
+    else if (l.couleurs) boite.append(creer('div', { class: 'palette' }, ...COULEURS.map((c, i) => creer('button', { role: 'menuitem', 'aria-label': t('Couleur {n}', { n: i + 1 }), style: `--c:${c}`, 'aria-current': c === l.choisie, onclick: () => { fermerMenu(); l.faire(c); } }))));
     else boite.append(creer('button', { role: 'menuitem', class: l.danger ? 'danger' : null, disabled: !!l.inactif, 'aria-current': !!l.coche, onclick: () => { fermerMenu(); l.faire(); } }, l.couleur ? creer('i', { style: `--c:${l.couleur}` }) : null, creer('span', {}, l.nom), l.raccourci ? creer('kbd', {}, l.raccourci) : null));
   }
   document.body.append(boite);
@@ -61,7 +62,7 @@ export function rotatif({ nom, min, max, depart, lire, ecrire, finir, texte }) {
   const arc = (a, b) => { if (a > b) [a, b] = [b, a]; return b - a < .5 ? '' : `M${pt(a, 13)}A13 13 0 ${b - a > 180 ? 1 : 0} 1 ${pt(b, 13)}`; };
   const angle = (v) => -135 + 270 * (v - min) / (max - min);
   $('.fond', e).setAttribute('d', arc(-135, 135));
-  const dessiner = () => { const v = lire(), a = angle(v); $('.arc', e).setAttribute('d', arc(angle(min < 0 ? 0 : min), a)); const [x1, y1] = pt(a, 4).split(' '), [x2, y2] = pt(a, 9.5).split(' '), l = $('line', e); l.setAttribute('x1', x1); l.setAttribute('y1', y1); l.setAttribute('x2', x2); l.setAttribute('y2', y2); e.setAttribute('aria-valuenow', v.toFixed(2)); e.setAttribute('aria-valuetext', texte(v)); e.dataset.aide = `${nom} : ${texte(v)}`; };
+  const dessiner = () => { const v = lire(), a = angle(v); $('.arc', e).setAttribute('d', arc(angle(min < 0 ? 0 : min), a)); const [x1, y1] = pt(a, 4).split(' '), [x2, y2] = pt(a, 9.5).split(' '), l = $('line', e); l.setAttribute('x1', x1); l.setAttribute('y1', y1); l.setAttribute('x2', x2); l.setAttribute('y2', y2); e.setAttribute('aria-valuenow', v.toFixed(2)); e.setAttribute('aria-valuetext', texte(v)); e.dataset.aide = t('{nom} : {valeur}', { nom, valeur: texte(v) }); };
   const mettre = (v, fin) => { ecrire(borne(v, min, max)); dessiner(); montrerBulle(e, texte(lire())); if (fin) finir(); };
   let y0, v0, minuterie;
   e.addEventListener('pointerdown', (ev) => { if (ev.button) return; ev.preventDefault(); e.focus({ preventScroll: true }); e.setPointerCapture(ev.pointerId); y0 = ev.clientY; v0 = lire(); e.dataset.tourne = 1; });
@@ -83,7 +84,7 @@ export function dialogue(titre, texte, boutons) {
 }
 /** Remplace un texte par un champ le temps de le renommer. */
 export function renommer(cible, valeur, finir) {
-  const i = creer('input', { class: 'renommer', maxlength: 60, 'aria-label': 'Nouveau nom' }); i.value = valeur; let fait = false;
+  const i = creer('input', { class: 'renommer', maxlength: 60, 'aria-label': t('Nouveau nom') }); i.value = valeur; let fait = false;
   const fin = (garder) => { if (fait) return; fait = true; const v = i.value.trim(); i.replaceWith(cible); if (garder && v && v !== valeur) finir(v); };
   cible.replaceWith(i); i.focus(); i.select();
   i.addEventListener('blur', () => fin(true)); for (const t of ['pointerdown', 'click', 'dblclick']) i.addEventListener(t, (e) => e.stopPropagation());

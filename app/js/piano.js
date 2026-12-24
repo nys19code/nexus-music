@@ -1,5 +1,6 @@
 // Piano roll : les notes d'un son dans le motif ouvert.
 import { etat, quand, signaler, valider, motifActif, canalActif, notesDe, longueur, changerMesures, borne, nomNote, PAS, TEMPS, MESURE, RACINE, TOUCHE_MIN, TOUCHE_MAX, MESURES_MAX } from './modele.js';
+import { t as tr } from './langue.js';
 import { $, creer, icone, teinte, trajet } from './ui.js';
 import { Toile, ecartLisible, boiteRonde, dessinerRegle } from './toile.js';
 
@@ -42,12 +43,15 @@ export class Piano {
   etendre() { const m = this.motif; this.vue.etendre(CLAVIER + Math.min(MESURES_MAX, m.mesures + (this.zoomLibre ? 2 : 0)) * MESURE * this.px + 24, REGLE + (TOUCHE_MAX - TOUCHE_MIN + 1) * this.hl + FORCE); }
 
   /* ---------- barre d'outils ---------- */
-  reglages() {
-    $('#outils-notes').replaceChildren(...OUTILS.map(([id, nom, l]) => creer('button', { role: 'radio', 'data-outil': id, 'aria-label': nom, 'data-aide': `${nom} (${l})`, html: icone(id), onclick: () => this.choisirOutil(id) })));
-    this.choisirOutil('crayon');
-    const liste = (sel, options, champ, nombre) => { const s = $(sel); s.append(...options.map(([v, n]) => creer('option', { value: v }, n))); s.value = this[champ]; s.addEventListener('change', () => { this[champ] = nombre ? +s.value : s.value; if (champ === 'gamme' || champ === 'tonique') { $('#tonique').hidden = !this.gamme; $('#accord option[value=gamme]').disabled = !this.gamme; if (!this.gamme && this.accord === 'gamme') $('#accord').value = this.accord = ''; } this.vue.invalider(); s.blur(); }); };
+  textes() { // outils et listes, dans la langue choisie
+    $('#outils-notes').replaceChildren(...OUTILS.map(([id, nom, l]) => creer('button', { role: 'radio', 'data-outil': id, 'aria-label': tr(nom), 'data-aide': `${tr(nom)} (${l})`, html: icone(id), onclick: () => this.choisirOutil(id) })));
+    this.choisirOutil(this.outil);
+    const liste = (sel, options, champ, nombre) => { const s = $(sel); s.replaceChildren(...options.map(([v, n]) => creer('option', { value: v }, tr(n)))); s.value = this[champ]; s.onchange = () => { this[champ] = nombre ? +s.value : s.value; if (champ === 'gamme' || champ === 'tonique') { $('#tonique').hidden = !this.gamme; $('#accord option[value=gamme]').disabled = !this.gamme; if (!this.gamme && this.accord === 'gamme') $('#accord').value = this.accord = ''; } this.vue.invalider(); s.blur(); }; };
     liste('#grille-piano', GRILLES, 'grille', true); liste('#tonique', TONIQUES.map((n, i) => [i, n]), 'tonique', true); liste('#gamme', Object.entries(GAMMES).map(([v, [n]]) => [v, n]), 'gamme'); liste('#accord', Object.entries(ACCORDS).map(([v, [n]]) => [v, n]), 'accord');
-    $('#tonique').hidden = true; $('#accord option[value=gamme]').disabled = true;
+    $('#tonique').hidden = !this.gamme; $('#accord option[value=gamme]').disabled = !this.gamme;
+  }
+  reglages() {
+    this.textes(); quand('langue', () => { this.textes(); this.vue.invalider(); });
     $('#fantomes').addEventListener('click', (e) => { this.fantomes = !this.fantomes; e.currentTarget.setAttribute('aria-pressed', this.fantomes); this.vue.invalider(); });
     $('#zoom-piano').addEventListener('click', (e) => { const z = e.target.closest('[data-z]')?.dataset.z; if (z) this.zoomer(z > 0 ? 1.35 : 1 / 1.35); });
   }
@@ -205,7 +209,7 @@ export class Piano {
     // force des notes
     x.fillStyle = '#131419'; x.fillRect(0, bas, l, FORCE); x.save(); x.beginPath(); x.rect(CLAVIER, bas, l, FORCE); x.clip(); lignes(bas, h);
     for (const n of this.notes) { const X = this.x(n.t), H = (FORCE - 16) * n.v; if (X > l || X < CLAVIER - 8 || n.t >= fin) continue; const f = !this.choix.size || this.choix.has(n); x.fillStyle = teinte(c.couleur, f ? .95 : .35); x.fillRect(X + 1, h - 8 - H, 3, H); x.beginPath(); x.arc(X + 2.5, h - 8 - H, 4, 0, 7); x.fill(); }
-    x.restore(); x.fillStyle = 'rgba(255,255,255,.14)'; x.fillRect(0, bas, l, 1); x.fillStyle = '#A1A1AA'; x.font = `600 11.5px ${police}`; x.fillText('Force', 12, bas + 16);
+    x.restore(); x.fillStyle = 'rgba(255,255,255,.14)'; x.fillRect(0, bas, l, 1); x.fillStyle = '#A1A1AA'; x.font = `600 11.5px ${police}`; x.fillText(tr('Force'), 12, bas + 16);
     // clavier
     x.save(); x.beginPath(); x.rect(0, REGLE, CLAVIER, bas - REGLE); x.clip(); const tenue = g?.type === 'clavier' ? g.k : this.ligne;
     for (let k = this.k(REGLE); k >= TOUCHE_MIN; k--) {
@@ -216,7 +220,7 @@ export class Piano {
     }
     x.restore();
     x.fillStyle = '#17181D'; x.fillRect(0, 0, l, REGLE); dessinerRegle(x, { gauche: CLAVIER, haut: 0, hauteur: REGLE, l, px: this.px, sx: this.vue.sx, limite: fin }); x.fillStyle = 'rgba(255,255,255,.14)'; x.fillRect(0, REGLE - 1, l, 1);
-    if (!this.notes.length && !s) { x.fillStyle = '#A1A1AA'; x.font = `500 14px ${police}`; x.textAlign = 'center'; x.fillText('Clique dans la grille pour poser une note', CLAVIER + (l - CLAVIER) / 2, REGLE + (bas - REGLE) / 2); x.textAlign = 'left'; }
+    if (!this.notes.length && !s) { x.fillStyle = '#A1A1AA'; x.font = `500 14px ${police}`; x.textAlign = 'center'; x.fillText(tr('Clique dans la grille pour poser une note'), CLAVIER + (l - CLAVIER) / 2, REGLE + (bas - REGLE) / 2); x.textAlign = 'left'; }
   }
   suivre(tick, visible) {
     const X = visible ? this.x(tick) : -1, v = this.vue; this.tete.hidden = X < CLAVIER || X > v.l; if (!this.tete.hidden) this.tete.style.transform = `translateX(${X}px)`;

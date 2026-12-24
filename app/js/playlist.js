@@ -1,5 +1,6 @@
 // Playlist : les motifs posés sur des pistes, et la liste des motifs à gauche.
 import { etat, quand, signaler, valider, motifActif, motifParId, longueur, finMorceau, ajouterMotif, supprimerMotif, nouvellePiste, identifiant, borne, PAS, TEMPS, MESURE } from './modele.js';
+import { t as tr } from './langue.js';
 import { $, $$, creer, icone, menu, renommer, teinte, trajet } from './ui.js';
 import { Toile, ecartLisible, boiteRonde, dessinerRegle } from './toile.js';
 import { OUTILS } from './piano.js';
@@ -40,9 +41,12 @@ export class Playlist {
   etendre() { const fin = Math.max(finMorceau(), etat.projet.boucle.fin) / MESURE + 8; this.vue.etendre(Math.max(fin * MESURE * this.px, this.vue.l), REGLE + etat.projet.pistes.length * this.hp + 12); }
 
   /* ---------- barre, pistes et motifs ---------- */
+  textes() {
+    $('#outils-playlist').replaceChildren(...OUTILS.map(([id, nom, l]) => creer('button', { role: 'radio', 'data-outil': id, 'aria-label': tr(nom), 'data-aide': `${tr(nom)} (${l})`, html: icone(id), onclick: () => this.choisirOutil(id) }))); this.choisirOutil(this.outil);
+    const g = $('#grille-playlist'); g.replaceChildren(...GRILLES.map(([v, n]) => creer('option', { value: v }, tr(n)))); g.value = this.grille; g.onchange = () => { this.grille = +g.value; this.vue.invalider(); g.blur(); };
+  }
   reglages() {
-    $('#outils-playlist').replaceChildren(...OUTILS.map(([id, nom, l]) => creer('button', { role: 'radio', 'data-outil': id, 'aria-label': nom, 'data-aide': `${nom} (${l})`, html: icone(id), onclick: () => this.choisirOutil(id) }))); this.choisirOutil('crayon');
-    const g = $('#grille-playlist'); g.append(...GRILLES.map(([v, n]) => creer('option', { value: v }, n))); g.addEventListener('change', () => { this.grille = +g.value; this.vue.invalider(); g.blur(); });
+    this.textes(); quand('langue', () => { this.textes(); this.pistes(); this.motifs(); this.vue.invalider(); });
     $('#zoom-playlist').addEventListener('click', (e) => { const z = e.target.closest('[data-z]')?.dataset.z; if (z) this.zoomer(z > 0 ? 1.35 : 1 / 1.35); });
     $('#ajouter-piste').addEventListener('click', () => { etat.projet.pistes.push(nouvellePiste(etat.projet.pistes.length + 1)); valider('pistes'); this.vue.zone.scrollTop = 1e6; });
     $('#ajouter-motif').addEventListener('click', () => { ajouterMotif(); valider('motifs', 'motif'); $('.motif.choisi')?.scrollIntoView({ block: 'nearest' }); });
@@ -55,10 +59,10 @@ export class Playlist {
     const p = etat.projet, solo = p.pistes.some((x) => x.solo);
     $('#liste-pistes').replaceChildren(...p.pistes.map((t, i) => {
       const nom = creer('span', { class: 'nom-piste', 'data-aide': 'Double-clic pour renommer', ondblclick: () => renommer(nom, t.nom, (v) => { t.nom = v; valider('pistes'); }) }, t.nom);
-      const b = (l, champ, aide) => creer('button', { class: `ms ${champ}`, 'aria-pressed': t[champ], 'aria-label': `${aide} : ${t.nom}`, 'data-aide': aide, onclick: () => { t[champ] = !t[champ]; this.moteur.pistesChangees(); valider('pistes'); } }, l);
-      const opt = creer('button', { class: 'rond', 'aria-label': `Options : ${t.nom}`, 'aria-haspopup': 'menu', html: icone('plus-options'), onclick: () => menu(opt, [
-        { nom: 'Renommer', faire: () => renommer(nom, t.nom, (v) => { t.nom = v; valider('pistes'); }) }, { nom: 'Monter', inactif: !i, faire: () => { p.pistes.splice(i, 1); p.pistes.splice(i - 1, 0, t); valider('pistes'); } }, { nom: 'Descendre', inactif: i === p.pistes.length - 1, faire: () => { p.pistes.splice(i, 1); p.pistes.splice(i + 1, 0, t); valider('pistes'); } },
-        { nom: 'Vider la piste', inactif: !p.clips.some((c) => c.piste === t.id), faire: () => { p.clips = p.clips.filter((c) => c.piste !== t.id); valider('playlist'); } }, '-', { nom: 'Supprimer la piste', danger: true, inactif: p.pistes.length < 2, faire: () => { p.clips = p.clips.filter((c) => c.piste !== t.id); p.pistes.splice(i, 1); valider('pistes'); } }]) });
+      const b = (l, champ, aide) => creer('button', { class: `ms ${champ}`, 'aria-pressed': t[champ], 'aria-label': tr('{nom} : {valeur}', { nom: tr(aide), valeur: t.nom }), 'data-aide': aide, onclick: () => { t[champ] = !t[champ]; this.moteur.pistesChangees(); valider('pistes'); } }, l);
+      const opt = creer('button', { class: 'rond', 'aria-label': tr('{nom} : {valeur}', { nom: tr('Options'), valeur: t.nom }), 'aria-haspopup': 'menu', html: icone('plus-options'), onclick: () => menu(opt, [
+        { nom: tr('Renommer'), faire: () => renommer(nom, t.nom, (v) => { t.nom = v; valider('pistes'); }) }, { nom: tr('Monter'), inactif: !i, faire: () => { p.pistes.splice(i, 1); p.pistes.splice(i - 1, 0, t); valider('pistes'); } }, { nom: tr('Descendre'), inactif: i === p.pistes.length - 1, faire: () => { p.pistes.splice(i, 1); p.pistes.splice(i + 1, 0, t); valider('pistes'); } },
+        { nom: tr('Vider la piste'), inactif: !p.clips.some((c) => c.piste === t.id), faire: () => { p.clips = p.clips.filter((c) => c.piste !== t.id); valider('playlist'); } }, '-', { nom: tr('Supprimer la piste'), danger: true, inactif: p.pistes.length < 2, faire: () => { p.clips = p.clips.filter((c) => c.piste !== t.id); p.pistes.splice(i, 1); valider('pistes'); } }]) });
       return creer('div', { class: `piste${t.muet || (solo && !t.solo) ? ' eteint' : ''}`, style: `height:${this.hp}px` }, nom, b('M', 'muet', 'Couper cette piste'), b('S', 'solo', 'Écouter cette piste seule'), opt);
     }));
     this.etendre();
@@ -71,11 +75,11 @@ export class Playlist {
       const nom = creer('span', { class: 'nom-motif' }, m.nom), toile = creer('canvas'), d = devicePixelRatio, L = 176, H = 24; toile.width = L * d; toile.height = H * d;
       const x = toile.getContext('2d'); x.scale(d, d); miniature(x, m, 0, 0, L, H, L / longueur(m));
       const renom = () => renommer(nom, m.nom, (v) => { m.nom = v; valider('motifs', 'motif'); });
-      const opt = creer('button', { class: 'rond', 'aria-label': `Options : ${m.nom}`, 'aria-haspopup': 'menu', html: icone('plus-options'), onpointerdown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); menu(opt, [
-        { nom: 'Renommer', faire: renom }, { nom: 'Dupliquer', faire: () => { ajouterMotif(m); valider('motifs', 'motif'); } }, { couleurs: true, choisie: m.couleur, faire: (c) => { m.couleur = c; valider('motifs', 'motif'); } }, '-',
-        { nom: 'Supprimer le motif', danger: true, faire: () => { supprimerMotif(m); valider('motifs', 'motif', 'playlist'); } }]); } });
-      const e = creer('div', { class: `motif${m.id === motifActif().id ? ' choisi' : ''}`, 'data-motif': m.id, style: `--c:${m.couleur}`, role: 'button', tabindex: 0, 'aria-label': `Ouvrir ${m.nom}`, onkeydown: (ev) => { if (ev.key === 'Enter') this.choisirMotif(m); } },
-        creer('div', { class: 'ligne' }, creer('i'), nom, creer('small', {}, `${m.mesures} mes.`), opt), toile);
+      const opt = creer('button', { class: 'rond', 'aria-label': tr('{nom} : {valeur}', { nom: tr('Options'), valeur: m.nom }), 'aria-haspopup': 'menu', html: icone('plus-options'), onpointerdown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); menu(opt, [
+        { nom: tr('Renommer'), faire: renom }, { nom: tr('Dupliquer'), faire: () => { ajouterMotif(m); valider('motifs', 'motif'); } }, { couleurs: true, choisie: m.couleur, faire: (c) => { m.couleur = c; valider('motifs', 'motif'); } }, '-',
+        { nom: tr('Supprimer le motif'), danger: true, faire: () => { supprimerMotif(m); valider('motifs', 'motif', 'playlist'); } }]); } });
+      const e = creer('div', { class: `motif${m.id === motifActif().id ? ' choisi' : ''}`, 'data-motif': m.id, style: `--c:${m.couleur}`, role: 'button', tabindex: 0, 'aria-label': tr('Ouvrir {nom}', { nom: m.nom }), onkeydown: (ev) => { if (ev.key === 'Enter') this.choisirMotif(m); } },
+        creer('div', { class: 'ligne' }, creer('i'), nom, creer('small', {}, tr(m.mesures > 1 ? '{n} mes.' : '1 mes.', { n: m.mesures })), opt), toile);
       e.addEventListener('dblclick', (ev) => { if (!ev.target.closest('button')) renom(); }); this.glisser(e, m); return e;
     })); liste.scrollTop = haut;
   }
@@ -195,7 +199,7 @@ export class Playlist {
     const b = p.boucle; if (b.active) { x.fillStyle = 'rgba(10,11,14,.42)'; const a = this.x(b.debut), f = this.x(b.fin); if (a > 0) x.fillRect(0, REGLE, a, h); if (f < l) x.fillRect(f, REGLE, l - f, h); }
     x.restore();
     x.fillStyle = '#17181D'; x.fillRect(0, 0, l, REGLE); x.fillStyle = '#121318'; x.fillRect(0, 0, l, BANDE);
-    if (b.active) { const a = this.x(b.debut), f = this.x(b.fin); x.fillStyle = '#F5F5F7'; boiteRonde(x, a, 2, f - a, BANDE - 4, 4); x.fill(); x.fillStyle = '#17181D'; for (const X of [a + 4, f - 6]) x.fillRect(X, 4.500, 2, BANDE - 9); if (f - a > 90) { x.font = `650 9.500px ${police}`; x.textBaseline = 'middle'; x.textAlign = 'center'; x.fillText('Boucle', (a + f) / 2, BANDE / 2 + .5); x.textAlign = 'left'; } }
+    if (b.active) { const a = this.x(b.debut), f = this.x(b.fin); x.fillStyle = '#F5F5F7'; boiteRonde(x, a, 2, f - a, BANDE - 4, 4); x.fill(); x.fillStyle = '#17181D'; for (const X of [a + 4, f - 6]) x.fillRect(X, 4.500, 2, BANDE - 9); if (f - a > 90) { x.font = `650 9.500px ${police}`; x.textBaseline = 'middle'; x.textAlign = 'center'; x.fillText(tr('Boucle'), (a + f) / 2, BANDE / 2 + .5); x.textAlign = 'left'; } }
     dessinerRegle(x, { gauche: 0, haut: BANDE, hauteur: REGLE - BANDE, l, px: this.px, sx: this.vue.sx }); x.fillStyle = 'rgba(255,255,255,.14)'; x.fillRect(0, REGLE - 1, l, 1);
     $('#accueil').hidden = p.clips.length > 0 || !!this.survol;
   }

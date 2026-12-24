@@ -2,7 +2,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('pont', {
   enregistrer: (p) => ipcRenderer.invoke('projet:enregistrer', p),
-  ouvrir: () => ipcRenderer.invoke('projet:ouvrir'),
+  ouvrir: (p) => ipcRenderer.invoke('projet:ouvrir', p),
   lireSession: () => ipcRenderer.invoke('session:lire'),
   ecrireSession: (c) => ipcRenderer.invoke('session:ecrire', c),
   lireSon: (id) => ipcRenderer.invoke('son:lire', id),

@@ -8,7 +8,7 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 let fenetre = null;
 const donnees = (...p) => path.join(app.getPath('userData'), ...p);
-const EXT = 'nxm', FILTRES = [{ name: 'Projet Nexus Music', extensions: [EXT] }];
+const EXT = 'nxm', filtres = (genre) => [{ name: String(genre || 'Nexus Music'), extensions: [EXT] }];
 
 /** Écrit à côté puis remplace : une coupure de courant ne peut pas laisser un fichier à moitié écrit. */
 async function ecrire(chemin, contenu) {
@@ -26,7 +26,10 @@ function ouvrir() {
   else fenetre.once('ready-to-show', () => { fenetre.maximize(); fenetre.show(); });
   fenetre.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   fenetre.webContents.on('will-navigate', (e) => e.preventDefault());
-  fenetre.webContents.session.setPermissionRequestHandler((_, __, repondre) => repondre(false));
+  // Seuls le micro (test de l'entrée son) et le choix de la sortie son sont permis, et seulement à notre page.
+  const page = fenetre.webContents, notre = (wc) => wc === page && wc.getURL().startsWith('file://');
+  page.session.setPermissionRequestHandler((wc, droit, repondre, d) => repondre(notre(wc) && ((droit === 'media' && !d.mediaTypes?.includes('video')) || droit === 'speaker-selection')));
+  page.session.setPermissionCheckHandler((wc, droit, _, d) => !!wc && notre(wc) && ((droit === 'media' && d.mediaType !== 'video') || droit === 'speaker-selection'));
 
   // Avant de fermer, la page termine sa sauvegarde ; si elle ne répond pas, on ferme quand même.
   let pret = false;
@@ -47,10 +50,10 @@ else {
   app.on('window-all-closed', () => app.quit()); // rien ne reste en arrière-plan
 }
 
-ipcMain.handle('projet:enregistrer', async (_, { chemin, nom, contenu }) => {
+ipcMain.handle('projet:enregistrer', async (_, { chemin, nom, contenu, titre, genre }) => {
   if (!chemin) {
     const propre = String(nom || 'Sans titre').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim() || 'Sans titre';
-    const r = await dialog.showSaveDialog(fenetre, { title: 'Enregistrer le projet', defaultPath: path.join(app.getPath('music'), `${propre}.${EXT}`), filters: FILTRES });
+    const r = await dialog.showSaveDialog(fenetre, { title: titre, defaultPath: path.join(app.getPath('music'), `${propre}.${EXT}`), filters: filtres(genre) });
     if (r.canceled) return null;
     chemin = r.filePath;
   }
@@ -58,8 +61,8 @@ ipcMain.handle('projet:enregistrer', async (_, { chemin, nom, contenu }) => {
   await ecrire(chemin, String(contenu));
   return { chemin, nom: path.basename(chemin, path.extname(chemin)) };
 });
-ipcMain.handle('projet:ouvrir', async () => {
-  const r = await dialog.showOpenDialog(fenetre, { title: 'Ouvrir un projet', filters: FILTRES, properties: ['openFile'] });
+ipcMain.handle('projet:ouvrir', async (_, { titre, genre }) => {
+  const r = await dialog.showOpenDialog(fenetre, { title: titre, filters: filtres(genre), properties: ['openFile'] });
   if (r.canceled) return null;
   return { chemin: r.filePaths[0], nom: path.basename(r.filePaths[0], path.extname(r.filePaths[0])), contenu: await fs.readFile(r.filePaths[0], 'utf8') };
 });

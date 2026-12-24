@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-const donnees = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-music-essai-')), exe = path.resolve(import.meta.dirname, '..', 'Application', 'Nexus Music.exe'), attendre = (ms) => new Promise((r) => setTimeout(r, ms));
+const donnees = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-music-essai-')), exe = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, '..', 'Application'), 'Nexus Music.exe'), attendre = (ms) => new Promise((r) => setTimeout(r, ms));
 const p = spawn(exe, ['--remote-debugging-port=0'], { env: { ...process.env, NEXUS_MUSIC_ESSAI: donnees } }); let texte = '', fini = null; p.stderr.on('data', (d) => { texte += d; }); p.on('exit', (c) => { fini = c; });
 let port; for (let i = 0; i < 100 && !port; i++) { await attendre(100); port = texte.match(/127\.0\.0\.1:(\d+)/)?.[1]; }
 let page; for (let i = 0; i < 50 && !page; i++) { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((x) => x.type === 'page'); if (!page) await attendre(100); }
