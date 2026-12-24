@@ -20,7 +20,7 @@ export function installerFichiers(lireContexte, finir) {
 }
 /** Sauvegarde automatique, un instant après chaque changement. */
 export function garderBientot() { clearTimeout(attente); attente = setTimeout(garder, 900); }
-function garder() {
+export function garder() {
   clearTimeout(attente); if (!pont) return Promise.resolve();
   const contenu = JSON.stringify({ projet: etat.projet, chemin: etat.chemin, modifie: etat.modifie, sons: Object.fromEntries(cles().map((c) => [c, echantillons.get(c)?.nom])), effets: effets() });
   return (occupe = occupe.then(() => pont.ecrireSession(contenu)).catch((e) => { console.error(e); avis(t('La sauvegarde automatique n’a pas pu se faire.')); }));
@@ -50,23 +50,36 @@ async function quitter() {
 }
 export async function nouveau(projet = projetVide()) { if (!(await quitter())) return false; charger(projet); garderBientot(); return true; }
 
+/** Ce qu'on écrit dans le fichier : le projet, ses sons et les réglages de ses plugins. */
+function contenuFichier() { const sons = Object.fromEntries(cles().filter((c) => echantillons.has(c)).map((c) => { const e = echantillons.get(c); return [c, { nom: e.nom, donnees: e.octets.toBase64() }]; })); return JSON.stringify({ ...etat.projet, sons, reglages: effets() }); }
 export async function enregistrer(sous = false) {
   if (!pont) { avis(t('L’enregistrement marche dans l’application Windows.')); return false; }
   try {
-    await lireReglages(); const sons = Object.fromEntries(cles().filter((c) => echantillons.has(c)).map((c) => { const e = echantillons.get(c); return [c, { nom: e.nom, donnees: e.octets.toBase64() }]; }));
-    const r = await pont.enregistrer({ chemin: sous ? null : etat.chemin, nom: etat.projet.nom, titre: t('Enregistrer le projet'), genre: t('Projet Nexus Music'), contenu: JSON.stringify({ ...etat.projet, sons, reglages: effets() }) });
+    await lireReglages();
+    const r = await pont.enregistrer({ chemin: sous ? null : etat.chemin, nom: etat.projet.nom, titre: t('Enregistrer le projet'), genre: t('Projet Nexus Music'), contenu: contenuFichier() });
     if (!r) return false;
     etat.chemin = r.chemin; nommer(r.nom);
     etat.modifie = false; signaler('historique'); avis(t('Projet enregistré')); return true;
   } catch (e) { console.error(e); avis(t('Impossible d’enregistrer ici. Essaie un autre dossier.')); return false; }
 }
 export async function ouvrir() {
-  if (!pont || !(await quitter())) return;
-  try {
-    const r = await pont.ouvrir({ titre: t('Ouvrir un projet'), genre: t('Projet Nexus Music') }); if (!r) return; const p = JSON.parse(r.contenu), manquants = [];
-    for (const [cle, s] of Object.entries(p.sons ?? {})) if (/^fichier:[0-9a-f]{40}$/.test(cle)) try { await recevoir(cle, String(s.nom ?? 'Son'), Uint8Array.fromBase64(s.donnees)); } catch { manquants.push(s?.nom); }
-    reprendreEffets(p.reglages); charger({ ...p, nom: r.nom }, { chemin: r.chemin }); garderBientot(); if (manquants.length) avis(t('Son illisible : {nom}', { nom: manquants.join(', ') }));
-  } catch (e) { console.error(e); avis(t('Ce fichier n’est pas un projet Nexus Music.')); }
+  if (!pont || !(await quitter())) return false;
+  try { const r = await pont.ouvrir({ titre: t('Ouvrir un projet'), genre: t('Projet Nexus Music') }); return !!r && await prendre(r); } catch (e) { console.error(e); avis(t('Ce fichier n’est pas un projet Nexus Music.')); return false; }
+}
+/** Ouvre un projet de l'accueil. */
+export async function ouvrirProjet(id) {
+  if (!(await quitter())) return false; try { return await prendre(await pont.lireProjet(id)); } catch (e) { console.info(e); avis(t('Ce projet ne s’ouvre plus : son fichier a été déplacé ou abîmé.')); return false; }
+}
+/** Crée un projet qui a tout de suite son fichier, dans Musique\Nexus Music. Avec `garde`, c'est le projet en cours qui le reçoit. */
+export async function creerProjet(nom, garde = false) {
+  if (!garde && !(await quitter())) return null; try {
+    if (!garde) charger(projetVide()); await lireReglages(); etat.projet.nom = nom; const r = await pont.accueil.creer(nom, contenuFichier()); etat.chemin = r.chemin; nommer(r.nom); etat.modifie = false; signaler('historique'); await garder(); return r;
+  } catch (e) { console.error(e); avis(t('Impossible d’enregistrer ici. Essaie un autre dossier.')); return null; }
+}
+async function prendre(r) {
+  const p = JSON.parse(r.contenu), manquants = []; if (!Array.isArray(p?.canaux)) throw new Error('Ce fichier n’est pas un projet Nexus Music.');
+  for (const [cle, s] of Object.entries(p.sons ?? {})) if (/^fichier:[0-9a-f]{40}$/.test(cle)) try { await recevoir(cle, String(s.nom ?? 'Son'), Uint8Array.fromBase64(s.donnees)); } catch { manquants.push(s?.nom); }
+  reprendreEffets(p.reglages); charger({ ...p, nom: r.nom }, { chemin: r.chemin }); garderBientot(); if (manquants.length) avis(t('Son illisible : {nom}', { nom: manquants.join(', ') })); return true;
 }
 
 /** Vrai tant que le canal porte le nom de son son : il change alors avec lui. Un nom tapé à la main reste. */

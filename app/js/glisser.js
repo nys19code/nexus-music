@@ -7,12 +7,12 @@ import { t } from './langue.js';
 let playlist; export const installerDepot = (p) => { playlist = p; };
 
 /** Suit la souris à partir d'un appui. `viser(x, y)` dit ce qui se passerait ici (texte vide : rien), `finir` le fait. */
-export function tenir(e, { nom, couleur, commencer, viser, finir, annuler }) {
+export function tenir(e, { nom, couleur, commencer, viser, finir, annuler, defile }) {
   if (e.button || e.pointerType === 'touch') return; const racine = document.documentElement, x0 = e.clientX, y0 = e.clientY; let g = null, x = x0, y = y0;
   const suivre = () => { const texte = viser(x, y); g.action.textContent = texte; g.image.classList.toggle('ailleurs', !texte); g.image.style.transform = `translate(${Math.min(x + 14, innerWidth - g.image.offsetWidth - 8)}px, ${Math.min(y + 12, innerHeight - g.image.offsetHeight - 8)}px)`; };
   const partir = () => {
     g = { action: creer('small', {}) }; cacherBulle(); g.image = creer('div', { class: 'glisse son-glisse', style: `--c:${couleur}` }, creer('span', {}, nom), g.action); document.body.append(g.image); commencer?.(); racine.classList.add('deplace'); racine.setPointerCapture(e.pointerId);
-    g.defile = setInterval(() => { for (const [sel, nomPanneau] of [['#rack', 'rack'], ['#toile-playlist .defile', null]]) { if (nomPanneau && !ouvert(nomPanneau)) continue; const z = $(sel), r = z.getBoundingClientRect(); if (x < r.left || x > r.right || y < r.top + (nomPanneau ? 0 : 40) || y > r.bottom || !z.contains(document.elementFromPoint(x, y))) continue; const d = y > r.bottom - 30 ? 9 : y < r.top + (nomPanneau ? 34 : 62) ? -9 : 0; if (d) { z.scrollTop += d; suivre(); } } }, 25);
+    g.defile = setInterval(() => { for (const [sel, nomPanneau] of defile ? [[defile, null]] : [['#rack', 'rack'], ['#toile-playlist .defile', null]]) { if (nomPanneau && !ouvert(nomPanneau)) continue; const z = $(sel), r = z.getBoundingClientRect(); if (x < r.left || x > r.right || y < r.top + (nomPanneau ? 0 : 40) || y > r.bottom || !z.contains(document.elementFromPoint(x, y))) continue; const d = y > r.bottom - 30 ? 9 : y < r.top + (nomPanneau ? 34 : 62) ? -9 : 0; if (d) { z.scrollTop += d; suivre(); } } }, 25);
   };
   const bouger = (a) => { x = a.clientX; y = a.clientY; if (!g) { if (Math.hypot(x - x0, y - y0) < 6) return; partir(); } suivre(); };
   const fin = (garde) => {

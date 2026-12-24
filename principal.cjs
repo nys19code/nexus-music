@@ -47,7 +47,7 @@ function ouvrir() {
   });
   fenetre.on('closed', () => { fenetre = null; });
   fenetre.webContents.on('render-process-gone', () => { pret = true; });
-  fenetre.loadFile(path.join(__dirname, 'app', 'index.html'), essai ? { query: { essai: '1' } } : {});
+  fenetre.loadFile(path.join(__dirname, 'app', 'index.html'), essai ? { query: { essai: '1', ...(process.env.NEXUS_MUSIC_ACCUEIL ? { accueil: '1' } : {}) } } : {});
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -58,6 +58,7 @@ else {
 }
 
 const propre = (nom) => String(nom || 'Sans titre').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim() || 'Sans titre';
+const accueil = require('./accueil.cjs')({ ipcMain, shell, ecrire, propre, ext: EXT, essai: !!essai, fichier: () => donnees('accueil.json'), images: () => donnees('images'), session: () => donnees('session.json'), musique: () => (essai ? donnees('Musique') : app.getPath('music')) });
 ipcMain.handle('projet:enregistrer', async (_, { chemin, nom, contenu, titre, genre }) => {
   if (!chemin) {
     const r = await dialog.showSaveDialog(fenetre, { title: titre, defaultPath: path.join(app.getPath('music'), `${propre(nom)}.${EXT}`), filters: filtres(genre) });
@@ -65,13 +66,13 @@ ipcMain.handle('projet:enregistrer', async (_, { chemin, nom, contenu, titre, ge
     chemin = r.filePath;
   }
   if (path.extname(chemin).toLowerCase() !== `.${EXT}`) chemin += `.${EXT}`;
-  await ecrire(chemin, String(contenu));
+  await ecrire(chemin, String(contenu)); await accueil.noter(chemin, String(contenu));
   return { chemin, nom: path.basename(chemin, path.extname(chemin)) };
 });
 ipcMain.handle('projet:ouvrir', async (_, { titre, genre }) => {
   const r = await dialog.showOpenDialog(fenetre, { title: titre, filters: filtres(genre), properties: ['openFile'] });
   if (r.canceled) return null;
-  return { chemin: r.filePaths[0], nom: path.basename(r.filePaths[0], path.extname(r.filePaths[0])), contenu: await fs.readFile(r.filePaths[0], 'utf8') };
+  const chemin = r.filePaths[0], contenu = await fs.readFile(chemin, 'utf8'); await accueil.noter(chemin, contenu); return { chemin, nom: path.basename(chemin, path.extname(chemin)), contenu };
 });
 
 /* ---------- export du morceau ---------- */

@@ -5,6 +5,11 @@ addEventListener('message', (e) => { if (e.source === window && e.data?.effet &&
 contextBridge.exposeInMainWorld('pont', {
   enregistrer: (p) => ipcRenderer.invoke('projet:enregistrer', p),
   ouvrir: (p) => ipcRenderer.invoke('projet:ouvrir', p),
+  lireProjet: (id) => ipcRenderer.invoke('projet:lire', id),
+  accueil: {
+    ...Object.fromEntries(['lire', 'ranger', 'creer', 'renommer', 'dupliquer', 'supprimer', 'retirer', 'nettoyer', 'image'].map((n) => [n, (...a) => ipcRenderer.invoke(`accueil:${n}`, ...a)])),
+    ecrireImage: (octets) => ipcRenderer.invoke('accueil:image-ecrire', octets), ajouter: (f) => ipcRenderer.invoke('accueil:ajouter', webUtils.getPathForFile(f)), montrer: (id) => ipcRenderer.send('accueil:montrer', id),
+  },
   lireSession: () => ipcRenderer.invoke('session:lire'),
   ecrireSession: (c) => ipcRenderer.invoke('session:ecrire', c),
   lireSon: (id) => ipcRenderer.invoke('son:lire', id),

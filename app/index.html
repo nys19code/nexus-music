@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>Nexus Music</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' data: blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob:">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <header id="barre">
   <div class="gauche">
-    <img class="marque" src="logo/marque.png" alt="Nexus Music">
+    <button id="vers-accueil" data-aide="Accueil : tous tes projets" aria-label="Accueil"><img class="marque" src="logo/marque.png" alt=""></button>
     <button id="menu-projet" class="projet" aria-haspopup="menu"><span id="nom-projet">Sans titre</span><i id="modifie" hidden aria-label="Modifications non enregistrées dans un fichier"></i><svg class="ic pt"><use href="#i-bas"/></svg></button>
     <span class="paire">
       <button id="annuler" class="rond" data-aide="Annuler (Ctrl+Z)"><svg class="ic"><use href="#i-annuler"/></svg></button>
@@ -155,14 +155,30 @@
   </nav>
   <span id="aide"></span>
 </footer>
+<section id="maison" aria-label="Accueil">
+  <aside>
+    <div class="enseigne"><img class="marque" src="logo/marque.png" alt=""><b>Nexus Music</b></div>
+    <nav id="nav-maison" aria-label="Accueil"></nav>
+    <button id="reglages-maison"><svg class="ic"><use href="#i-reglages"/></svg><span>Paramètres…</span></button>
+  </aside>
+  <div class="page-maison">
+    <header><input id="cherche-projets" class="recherche" type="search" maxlength="60" spellcheck="false" placeholder="Chercher un projet" aria-label="Chercher un projet"><span class="pousse"></span><button id="importer-projet" class="petit">Ouvrir un fichier…</button><button id="nouveau-projet" class="principal"><svg class="ic"><use href="#i-plus"/></svg><span>Nouveau projet</span></button></header>
+    <div id="contenu-maison"></div>
+  </div>
+</section>
 <div id="depot" class="glisse son-glisse" hidden><span>Fichiers audio</span><small></small></div>
 <input id="fichiers-audio" type="file" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a,.aif,.aiff" multiple hidden>
+<input id="fichier-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif" hidden>
 
 <svg width="0" height="0" aria-hidden="true" style="position:absolute">
   <symbol id="i-rack" viewBox="0 0 24 24"><path d="M4 6h3M10.500 6h3M17 6h3M4 12h3M10.500 12h3M17 12h3M4 18h3M10.500 18h3M17 18h3" stroke-width="3.200"/></symbol>
   <symbol id="i-mixage" viewBox="0 0 24 24"><path d="M6 4v5M6 14v6M12 4v9M12 18v2M18 4v2M18 11v9"/><rect x="3.800" y="9" width="4.400" height="4.500" rx="1.400"/><rect x="9.800" y="13" width="4.400" height="4.500" rx="1.400"/><rect x="15.800" y="6" width="4.400" height="4.500" rx="1.400"/></symbol>
   <symbol id="i-plugins" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6.500 8h11v3.500a5.500 5.500 0 0 1-11 0V8ZM12 17v4"/></symbol>
   <symbol id="i-clavier" viewBox="0 0 24 24"><rect x="2.500" y="6" width="19" height="12" rx="2.200"/><path d="M7.300 12v6M12 12v6M16.700 12v6"/><path d="M7.300 6.500v5M12 6.500v5M16.700 6.500v5" stroke-width="3.200" stroke-linecap="butt"/></symbol>
+  <symbol id="i-maison" viewBox="0 0 24 24"><path d="M4 10.500 12 4l8 6.500V19a1 1 0 0 1-1 1h-4.500v-5.500h-5V20H5a1 1 0 0 1-1-1v-8.500Z"/></symbol>
+  <symbol id="i-grille" viewBox="0 0 24 24"><rect x="4" y="4" width="6.500" height="6.500" rx="1.600"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1.600"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1.600"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1.600"/></symbol>
+  <symbol id="i-album" viewBox="0 0 24 24"><rect x="4" y="7.500" width="16" height="12.500" rx="2.400"/><path d="M6.500 4.600h11M10.500 16.200v-4.700l4-1v4.700"/><circle cx="9.200" cy="16.200" r="1.300"/><circle cx="13.200" cy="15.200" r="1.300"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="14" rx="2.400"/><circle cx="8.800" cy="9.800" r="1.500"/><path d="m4 16.500 4.700-4.200 3.600 3.300 3-2.600 5 4.300"/></symbol>
   <symbol id="i-tout" viewBox="0 0 24 24"><path d="M3 6v12M21 6v12M7 12h10M9.500 9l-3 3 3 3M14.500 9l3 3-3 3"/></symbol>
   <symbol id="i-haut" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
   <symbol id="i-biblio" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M14.500 4.600 19.500 19.400"/></symbol>

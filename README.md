@@ -6,7 +6,9 @@ Un studio de musique pour Windows : la façon de travailler de FL Studio (des mo
 
 [Voir la vidéo de présentation](presentation/Nexus%20Music%20-%20pr%C3%A9sentation.mp4) (43 secondes, avec le son) · [la télécharger](presentation/Nexus%20Music%20-%20pr%C3%A9sentation.mp4?raw=true) (Full HD, 17 Mo)
 
-![La playlist, seule à l'ouverture](captures/playlist.png)
+![L’accueil : projets, dossiers et albums](captures/accueil.png)
+![Un album, à ranger dans l’ordre voulu](captures/album.png)
+![La playlist](captures/playlist.png)
 ![Table de mixage et plugins](captures/mixage.png)
 ![La page d'un synthé](captures/synthe.png)
 
@@ -18,7 +20,9 @@ Un studio de musique pour Windows : la façon de travailler de FL Studio (des mo
 
 ## Ce que fait l'application
 
-À l'ouverture, seulement la playlist. Les boutons du bas ouvrent les panneaux : channel rack, piano roll, mixage, bibliothèque, plugins, instruments. Recliquer referme.
+À l'ouverture, l'accueil : les projets enregistrés, avec leur nom et leur image. On les range dans des **dossiers** en les glissant, et on les réunit dans des **albums** dont les titres se glissent dans l'ordre voulu. Sans image choisie, un projet montre le dessin de sa playlist. Le logo en haut à gauche ramène à l'accueil.
+
+Dans un projet, seulement la playlist. Les boutons du bas ouvrent les panneaux : channel rack, piano roll, mixage, bibliothèque, plugins, instruments. Recliquer referme.
 
 Les panneaux se déplacent en glissant leur titre (ou leur bouton) : près d'un bord ils s'y accrochent, ailleurs ils flottent et s'étirent par leurs bords. Double-clic sur le titre : retour à la place d'origine. Les places sont gardées.
 
@@ -49,6 +53,7 @@ Les panneaux se déplacent en glissant leur titre (ou leur bouton) : près d'un 
 | F8, F10, F12 | Bibliothèque, plugins, instruments |
 | P, E, D, C | Crayon, sélection, gomme, ciseaux |
 | Ctrl + E | Exporter en audio |
+| Ctrl + H | L'accueil |
 | Ctrl + , | Paramètres |
 | Clic droit | Le menu d'un clip ou d'un motif ; effacer dans le channel rack et le piano roll |
 | Maj + glisser | Copier |
