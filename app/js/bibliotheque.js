@@ -2,7 +2,7 @@
 import { SONS, sonParId } from './sons.js';
 import { RAYONS, NOMS_STYLES, rayonDe, debutCommun, lireNom, nommer, stylesDuPack, stylesDuSon } from './classement.js';
 import { preferences, garderPreferences } from './preferences.js';
-import { etat, echantillons, quand, nouveauCanal, valider, vitesse, RACINE, MESURE } from './modele.js';
+import { etat, echantillons, quand, nouveauCanal, changerSon, valider, vitesse, RACINE, MESURE } from './modele.js';
 import { $, $$, creer, icone, menu, avis } from './ui.js';
 import { tenir, viserSon, demarquer, preparerRack } from './glisser.js';
 import { ouvert, ouvrir, fermer, retablir, etatPanneaux } from './panneaux.js';
@@ -47,7 +47,7 @@ export async function ecouter(s, relancer = false) {
   const meme = ecoute?.cle === s.cle; arreter(); if (meme && !relancer) return; const moi = demande, libre = { id: 'libre', libre: true, son: s.cle }; let duree;
   moteur.reveiller();
   if (s.integre) {
-    const suite = s.integre.famille === 'Batterie' ? [[0, 0, .5]] : s.integre.famille === 'Basses' ? [[0, 0, .3], [0, .34, .3], [3, .68, .5]] : [[0, 0, .3], [4, .17, .3], [7, .34, .3], [12, .51, .7]], x = moteur.ctx.currentTime + .01;
+    const suite = s.integre.famille === 'Batterie' ? [[0, 0, .5]] : ['Basses', 'Basses synthé'].includes(s.integre.famille) ? [[0, 0, .3], [0, .34, .3], [3, .68, .5]] : [[0, 0, .3], [4, .17, .3], [7, .34, .3], [12, .51, .7]], x = moteur.ctx.currentTime + .01;
     for (const [k, d, l] of suite) moteur.note(libre, RACINE + k, .8, x + d, l); duree = suite.at(-1)[1] + suite.at(-1)[2];
   } else {
     let m; try { m = await charger(s); } catch (e) { console.info(e); if (moi === demande) avis(t('Son illisible : {nom}', { nom: s.nom })); return; }
@@ -62,7 +62,7 @@ export async function placer(s, canal = null, dire = true) {
   const avant = canal?.nom;
   try {
     if (!s.integre) { const { octets } = await charger(s); await ajouterSon(octets, s.nom, { remplacer: canal, couleur: s.couleur }); }
-    else if (canal) { if (nomAutomatique(canal)) { canal.nom = t(s.integre.nom); canal.couleur = s.integre.couleur; } canal.son = s.integre.id; valider('canaux', 'canal'); }
+    else if (canal) { if (nomAutomatique(canal)) { canal.nom = t(s.integre.nom); canal.couleur = s.integre.couleur; } changerSon(canal, s.integre.id); valider('canaux', 'canal'); }
     else { const c = nouveauCanal(s.integre.id); etat.projet.canaux.push(c); etat.canal = c.id; valider('canaux', 'canal'); }
   } catch (e) { console.info(e); avis(t('Son illisible : {nom}', { nom: s.nom })); return false; }
   if (dire) avis(canal ? t('« {avant} » remplacé par « {nom} »', { avant, nom: s.nom }) : t('« {nom} » ajouté au channel rack', { nom: s.nom })); return true;

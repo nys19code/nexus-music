@@ -8,6 +8,8 @@ Un studio de musique pour Windows : la façon de travailler de FL Studio (des mo
 
 ![La playlist, seule à l'ouverture](captures/playlist.png)
 ![Table de mixage et plugins](captures/mixage.png)
+![La page d'un synthé](captures/synthe.png)
+
 ![La page d'un instrument](captures/instrument.png)
 ![Channel rack](captures/channel-rack.png)
 ![Piano roll](captures/piano-roll.png)
@@ -25,7 +27,8 @@ Les panneaux se déplacent en glissant leur titre (ou leur bouton) : près d'un 
 - **Playlist** : 24 pistes, et autant qu'on veut en plus. Motifs et fichiers audio côte à côte (forme d'onde, volume, fondus, coupe). Clic droit sur un motif : le diviser en un motif par instrument. Boucle sur un passage.
 - **Zoom** : la grille s'affine à mesure qu'on zoome, jusqu'à la milliseconde.
 - **Micro** : le bouton rouge lance la musique trois secondes avant le curseur ; à l'arrêt, la prise se pose dans la playlist, calée sur ce qu'on entendait.
-- **Instruments** : 95 instruments rangés par famille, tous calculés par l'application. Chacun a sa page, avec un clavier (souris, lettres du clavier, clavier MIDI) et ses réglages. Ce qu'on joue pendant l'enregistrement devient un motif dans la playlist.
+- **Instruments** : 126 instruments rangés par famille, tous calculés par l'application. Chacun a sa page, avec un clavier (souris, lettres du clavier, clavier MIDI) et ses réglages. Ce qu'on joue pendant l'enregistrement devient un motif dans la playlist.
+- **Synthés** : 49 synthés (basses, leads, plucks, claviers, nappes, effets) avec leur page à boutons : quatre macros, filtre que l'on tire à la souris, enveloppe, effets, et un volet « Avancé » pour les oscillateurs et le mouvement. On tourne pendant que ça joue.
 - **Plugins** : les effets VST3 (64 bits) installés sur l'ordinateur se glissent sur une piste de la playlist, qui les applique à tout ce qu'elle joue. Chacun tourne dans son propre programme : s'il plante, la musique continue. Les instruments VST ne sont pas pris en charge.
 - **Table de mixage** : une colonne par son, une par piste audio, et le Master.
 - **Bibliothèque** : les sons intégrés et ceux des dossiers de l'ordinateur, rangés par genre d'après leur nom. Import de drum packs (dossier ou `.zip`), filtres par style, recherche, écoute aux flèches, tempo et tonalité affichés. Un son se glisse sur une ligne du channel rack (il la remplace), à côté (il s'ajoute) ou sur une piste. Au premier lancement, `Documents\FL` est ajouté s'il existe.

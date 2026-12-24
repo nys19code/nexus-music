@@ -2,7 +2,7 @@
 export const RAYONS = [ // nom, couleur, éléments intégrés qui y vont
   ['Kicks', '#D9736A', ['Kick']], ['Snares', '#CBAE58', ['Snare']], ['Claps et snaps', '#D9935A', ['Clap']], ['Hi-hats fermés', '#559FC2', ['Hi-hat fermé']], ['Hi-hats ouverts', '#559FC2', ['Hi-hat ouvert']],
   ['Cymbales', '#6A8FDB', ['Crash', 'Ride']], ['Percussions', '#A79C8B', ['Rimshot', 'Tom', 'Conga', 'Shaker', 'Cowbell']], ['808 et basses', '#9480D2', ['808', 'Basse', 'Basse ronde', 'Basse synthé']],
-  ['Claviers et cloches', '#55AB98', ['Piano', 'Piano électrique', 'Clavecin', 'Orgue', 'Cloches']], ['Instruments', '#D9935A', ['Guitare', 'Violons', 'Harpe', 'Cuivres', 'Bois']], ['Synthés', '#C27DAF', ['Lead', 'Pluck', 'Nappe']],
+  ['Claviers et cloches', '#55AB98', ['Piano', 'Piano électrique', 'Clavecin', 'Orgue', 'Cloches']], ['Instruments', '#D9935A', ['Guitare', 'Violons', 'Harpe', 'Cuivres', 'Bois']], ['Synthés', '#C27DAF', ['Lead', 'Pluck', 'Nappe', 'Clavier synthé', 'Effet synthé']],
   ['Voix', '#C27DAF', ['Chœur']], ['Boucles', '#7FB077', []], ['Effets', '#6A8FDB', []], ['Autres', '#A79C8B', []],
 ].map(([nom, couleur, elements]) => ({ nom, couleur, elements }));
 

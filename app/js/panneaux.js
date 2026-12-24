@@ -6,12 +6,17 @@ const NOMS = ['rack', 'piano', 'mixeur', 'biblio', 'plugins', 'instruments', 'in
 // cote : largeur sur un bord (nulle : selon la fenêtre) ; x, y, l, h : place quand il flotte
 const DEPART = { rack: { lieu: 'bas', cote: null, x: 40, y: 60, l: 960, h: 390 }, piano: { lieu: 'bas', cote: null, x: 70, y: 90, l: 1000, h: 470 }, mixeur: { lieu: 'bas', cote: null, x: 60, y: 80, l: 980, h: 400 },
   biblio: { lieu: 'droite', cote: null, x: 100, y: 40, l: 460, h: 560 }, plugins: { lieu: 'droite', cote: 340, x: 120, y: 50, l: 360, h: 460 }, instruments: { lieu: 'droite', cote: 340, x: 140, y: 60, l: 380, h: 560 }, instrument: { lieu: 'libre', cote: 620, x: 170, y: 360, l: 900, h: 390 } };
-const MESURES = { instrument: [560, 330] }; // taille minimale d'un panneau qui flotte, quand elle est particulière
+const MESURES = { instrument: [560, 330] }, GABARITS = { simple: { l: 900, h: 390, mini: [560, 330] }, synthe: { l: 1040, h: 620, mini: [600, 420] } }; let gabarit = 'simple'; // taille minimale d'un panneau qui flotte, quand elle est particulière
 let lu = {}; try { lu = JSON.parse(localStorage.getItem('panneaux')) ?? {}; } catch { /* illisible : places de départ */ }
 const places = Object.fromEntries(NOMS.map((n) => { const p = { ...DEPART[n] }, v = lu[n] ?? {}; if (LIEUX.includes(v.lieu)) p.lieu = v.lieu; for (const c of ['cote', 'x', 'y', 'l', 'h']) if (Number.isFinite(v[c])) p[c] = v[c]; return [n, p]; }));
 let part = borne(Number.isFinite(lu.part) ? lu.part : .55, .22, .78), grand = null, dessus = 10, atelier, suites;
-const ouverts = new Set(), panneau = (n) => $(`#panneau-${n}`), garder = () => localStorage.setItem('panneaux', JSON.stringify({ ...places, part }));
+const ouverts = new Set(), panneau = (n) => $(`#panneau-${n}`), garder = () => localStorage.setItem('panneaux', JSON.stringify({ ...places, instrument: { ...places.instrument, ...places.instrument.tailles?.simple, ...(gabarit === 'simple' ? { l: places.instrument.l, h: places.instrument.h, x: places.instrument.x, y: places.instrument.y } : {}), tailles: undefined }, part }));
 
+/** La page d'un synthé demande plus de place que celle d'un instrument simple : quand elle flotte, elle garde une taille pour chacune. */
+export function gabaritInstrument(sorte) {
+  if (sorte === gabarit) return; const p = places.instrument; (p.tailles ??= {})[gabarit] = { l: p.l, h: p.h, x: p.x, y: p.y }; gabarit = sorte; const g = GABARITS[sorte], v = p.tailles[sorte]; MESURES.instrument = g.mini;
+  if (v) Object.assign(p, v); else { const bas = p.y + p.h; p.l = g.l; p.h = g.h; p.y = Math.max(0, bas - g.h); } if (ouverts.has('instrument')) disposer();
+}
 export const ouvert = (nom) => ouverts.has(nom);
 export const etatPanneaux = () => ({ ouverts: [...ouverts], grand, places: structuredClone(places), part });
 const occupant = (lieu, sauf) => (lieu === 'libre' ? undefined : NOMS.find((n) => n !== sauf && ouverts.has(n) && places[n].lieu === lieu));
@@ -44,7 +49,7 @@ export function fermer(nom) { retirer(nom); changer(); }
 export function toutFermer() { NOMS.forEach(retirer); changer(); }
 export function basculer(nom) { if (ouverts.has(nom) && (!grand || grand === nom)) fermer(nom); else ouvrir(nom); }
 /** Pour les essais et les captures : ouvre ces panneaux, à leur place de départ ou à celles données. */
-export function placer(noms, lieux = {}) { toutFermer(); for (const n of NOMS) Object.assign(places[n], DEPART[n], lieux[n] ? { lieu: lieux[n] } : {}); noms.forEach(ouvrir); }
+export function placer(noms, lieux = {}) { toutFermer(); gabarit = 'simple'; MESURES.instrument = GABARITS.simple.mini; delete places.instrument.tailles; for (const n of NOMS) Object.assign(places[n], DEPART[n], lieux[n] ? { lieu: lieux[n] } : {}); noms.forEach(ouvrir); }
 /** Remet exactement les panneaux qui étaient ouverts à un moment donné. */
 export function retablir(noms) { for (const n of NOMS) if (!noms.includes(n)) retirer(n); for (const n of noms) if (!ouverts.has(n)) ouvrir(n); changer(); }
 

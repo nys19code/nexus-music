@@ -1,6 +1,6 @@
 // Les sons intégrés, tous calculés ici : aucun fichier audio à livrer.
 // Trois sortes : « coup » (batterie, un seul enregistrement transposé), « corde » (un enregistrement par touche,
-// qui s'éteint tout seul) et « tenu » (oscillateurs en direct, le son dure tant que la note dure).
+// qui s'éteint tout seul) et « tenu » (oscillateurs en direct, le son dure tant que la note dure). Les synthés sont des sons tenus à part, avec leur moteur : synthe.js.
 
 const TAU = Math.PI * 2;
 export const frequence = (k) => 440 * 2 ** ((k - 69) / 12);
@@ -167,18 +167,9 @@ const tenus = {
   ronde: { ondes: [['sine', 0, 0, .8, 0], ['triangle', 0, 0, .42, 0], ['sine', 0, 1, .1, 0]], a: .006, d: .5, s: .75, r: .09, niveau: .85 },
   bassedouce: { ondes: [['sine', 0, 0, 1, 0]], a: .014, d: .4, s: .85, r: .11, niveau: .9 },
   bassefeutree: { ondes: [['sawtooth', 0, 0, .6, 0], ['triangle', 0, 0, .5, 0]], a: .006, d: .26, s: .34, r: .07, coupe: 260, ouvre: 1100, ferme: .16, q: 2, niveau: .95 },
-  basse: { ondes: [['sawtooth', -5, 0, .5, 0], ['square', 5, 0, .4, 0], ['sine', 0, 0, .5, 0]], a: .004, d: .3, s: .7, r: .08, coupe: 260, ouvre: 2300, ferme: .22, q: 5, niveau: .6 },
-  bassecarree: { ondes: [['square', -4, 0, .45, 0], ['square', 4, 0, .45, 0]], a: .004, d: .3, s: .75, r: .07, coupe: 800, ouvre: 900, ferme: .2, q: 1, niveau: .55 },
-  basseacide: { ondes: [['sawtooth', 0, 0, .8, 0]], a: .003, d: .3, s: .65, r: .06, coupe: 200, ouvre: 3600, ferme: .3, q: 14, niveau: .5 },
   orgue: { ondes: [['sine', 0, -1, .3, 0], ['sine', 0, 0, .5, 0], ['sine', 702, 0, .3, 0], ['sine', 0, 1, .32, 0], ['sine', 702, 1, .12, 0], ['sine', 0, 2, .16, 0]], a: .006, d: .1, s: 1, r: .05, vibrato: [5.8, 6, 0], niveau: .5 },
   orguedoux: { ondes: [['sine', 0, 0, .7, 0], ['sine', 0, 1, .2, 0], ['sine', 0, -1, .16, 0]], a: .02, d: .1, s: 1, r: .09, vibrato: [4.6, 4, 0], niveau: .62 },
   orgueplein: { ondes: [['sine', 0, -1, .35, 0], ['sine', 0, 0, .5, 0], ['sine', 702, 0, .35, 0], ['sine', 0, 1, .42, 0], ['sine', 702, 1, .28, 0], ['sine', 0, 2, .34, 0], ['sine', 386, 2, .16, 0], ['sine', 0, 3, .2, 0]], a: .004, d: .1, s: 1, r: .04, vibrato: [6.5, 11, 0], niveau: .38 },
-  lead: { ondes: [['sawtooth', -8, 0, .36, -.3], ['sawtooth', 8, 0, .36, .3], ['square', 0, -1, .2, 0]], a: .005, d: .35, s: .72, r: .14, coupe: 1700, ouvre: 5200, ferme: .35, q: 1.6, vibrato: [5.2, 9, .28], niveau: .5 },
-  leadcarre: { ondes: [['square', -5, 0, .34, -.25], ['square', 5, 0, .34, .25]], a: .005, d: .3, s: .75, r: .12, coupe: 2400, ouvre: 3800, ferme: .3, q: 1.2, vibrato: [5.4, 8, .3], niveau: .5 },
-  leaddoux: { ondes: [['triangle', 0, 0, .85, 0], ['sine', 0, 1, .14, 0]], a: .03, d: .3, s: .85, r: .2, vibrato: [5, 11, .3], niveau: .72 },
-  nappe: { ondes: [['sawtooth', -13, 0, .25, -.7], ['sawtooth', 12, 0, .25, .7], ['sawtooth', -4, 0, .25, .25], ['triangle', 5, -1, .3, -.2]], a: .55, d: 1, s: .85, r: 1.1, coupe: 750, ouvre: 1300, ferme: 2.4, q: .8, vibrato: [.35, 5, 0], niveau: .55 },
-  nappeclaire: { ondes: [['sawtooth', -11, 0, .25, -.7], ['sawtooth', 11, 0, .25, .7], ['sawtooth', 5, 1, .12, -.3], ['sawtooth', -5, 1, .12, .3]], a: .4, d: 1, s: .9, r: 1, coupe: 3200, ouvre: 2200, ferme: 2, q: .7, vibrato: [.4, 5, 0], niveau: .5 },
-  nappesombre: { ondes: [['triangle', -9, 0, .42, -.6], ['triangle', 9, 0, .42, .6], ['sine', 0, -1, .32, 0]], a: .7, d: 1, s: .9, r: 1.4, coupe: 480, ouvre: 420, ferme: 2.4, q: .7, vibrato: [.3, 4, 0], niveau: .72 },
   violons: { ondes: [['sawtooth', -9, 0, .3, -.5], ['sawtooth', 9, 0, .3, .5], ['sawtooth', 2, 0, .22, 0]], a: .13, d: .4, s: .88, r: .34, coupe: 2600, ouvre: 900, ferme: .6, q: .7, vibrato: [5.4, 9, .2], niveau: .5 },
   violonsdoux: { ondes: [['sawtooth', -7, 0, .32, -.5], ['sawtooth', 7, 0, .32, .5], ['triangle', 0, 0, .3, 0]], a: .34, d: .5, s: .92, r: .6, coupe: 1150, ouvre: 450, ferme: .9, q: .6, vibrato: [5, 8, .35], niveau: .6 },
   violonspiques: { ondes: [['sawtooth', -8, 0, .32, -.5], ['sawtooth', 8, 0, .32, .5], ['sawtooth', 1, 0, .24, 0]], a: .014, d: .3, s: .04, r: .13, coupe: 1900, ouvre: 3200, ferme: .16, q: .7, niveau: .7 },
@@ -207,17 +198,8 @@ const tenus = {
   choeur: { ondes: [['sawtooth', -11, 0, .3, -.6], ['sawtooth', 10, 0, .3, .6], ['sawtooth', -3, 0, .3, .2], ['sawtooth', 4, 0, .3, -.2]], a: .22, d: .5, s: .92, r: .5, formants: [[760, 6, 1], [1180, 7, .75], [2850, 8, .4], [3900, 8, .22]], direct: .035, vibrato: [5, 13, .3], souffle: [.01, 3000, .5, 1], niveau: 1.7 },
   choeurou: { ondes: [['sawtooth', -10, 0, .3, -.6], ['sawtooth', 9, 0, .3, .6], ['sawtooth', 2, 0, .3, 0]], a: .28, d: .5, s: .92, r: .6, formants: [[340, 5, 1], [760, 7, .4], [2500, 9, .1]], direct: .03, vibrato: [4.8, 11, .35], niveau: 1.7 },
   voixsolo: { ondes: [['sawtooth', 0, 0, .5, 0], ['puls25', 3, 0, .14, 0]], a: .09, d: .3, s: .9, r: .25, formants: [[680, 7, 1], [1250, 8, .7], [2700, 9, .45], [3400, 9, .3]], direct: .03, glisse: [-90, .05], vibrato: [5.6, 26, .35], souffle: [.008, 4000, .6, 2], niveau: 2 },
-  // orgues, basses et synthés
+  // orgue
   orgueeglise: { ondes: [['eglise', -2, 0, .5, -.4], ['eglise', 3, 0, .5, .4], ['eglise', 0, -1, .35, 0], ['sine', 0, 2, .12, 0]], a: .05, d: .2, s: 1, r: .5, souffle: [.012, 3200, .6, 3], niveau: .5 },
-  reese: { ondes: [['sawtooth', -19, 0, .45, 0], ['sawtooth', 18, 0, .45, 0], ['sine', 0, 0, .5, 0]], a: .006, d: .3, s: .92, r: .1, coupe: 620, ouvre: 500, ferme: .4, q: 1.4, niveau: .7 },
-  wobble: { ondes: [['sawtooth', -7, 0, .45, 0], ['square', 7, 0, .4, 0], ['sine', 0, 0, .4, 0]], a: .005, d: .2, s: .95, r: .08, coupe: 620, ouvre: 300, ferme: .3, q: 7, vague: [4.2, 1900], niveau: .55 },
-  supersaw: { ondes: [['sawtooth', 0, 0, .24, 0], ['sawtooth', -8, 0, .2, -.35], ['sawtooth', 9, 0, .2, .35], ['sawtooth', -17, 0, .17, -.7], ['sawtooth', 18, 0, .17, .7], ['sawtooth', -26, 0, .12, -.9], ['sawtooth', 27, 0, .12, .9]], a: .006, d: .4, s: .82, r: .2, coupe: 5200, ouvre: 7000, ferme: .5, q: .7, niveau: .5 },
-  huitbits: { ondes: [['puls25', 0, 0, .8, 0]], a: .002, d: .16, s: .7, r: .04, vibrato: [6, 12, .25], niveau: .42 },
-  theremine: { ondes: [['sine', 0, 0, .9, 0], ['triangle', 0, 0, .14, 0]], a: .12, d: .3, s: .95, r: .22, glisse: [-190, .06], vibrato: [6, 34, .12], niveau: .7 },
-  synthcuivres: { ondes: [['sawtooth', -7, 0, .4, -.35], ['sawtooth', 7, 0, .4, .35], ['puls25', 0, -1, .2, 0]], a: .05, d: .5, s: .75, r: .2, coupe: 520, ouvre: 2100, monte: .15, ferme: .6, q: 1.2, niveau: .56 },
-  stab: { ondes: [['sawtooth', -9, 0, .4, -.4], ['sawtooth', 9, 0, .4, .4], ['square', 0, 0, .2, 0]], a: .003, d: .22, s: .02, r: .12, coupe: 700, ouvre: 6500, ferme: .16, q: 2.4, niveau: .72 },
-  nappeverre: { ondes: [['verre', -7, 0, .45, -.6], ['verre', 7, 0, .45, .6], ['sine', 0, 1, .1, 0]], a: .3, d: 1, s: .85, r: 1.6, tremolo: [3.4, .18], vibrato: [.5, 5, 0], niveau: .62 },
-  nappechorale: { ondes: [['sawtooth', -12, 0, .3, -.7], ['sawtooth', 12, 0, .3, .7], ['triangle', 0, -1, .3, 0]], a: .6, d: 1, s: .92, r: 1.4, formants: [[520, 3, .9], [1050, 4, .6], [2600, 5, .3]], direct: .12, vibrato: [.4, 6, 0], niveau: 1 },
 };
 
 /** Force de chaque harmonique : ce qui distingue une clarinette d'un hautbois. */
@@ -226,11 +208,13 @@ const TIMBRES = {
   flute: [1, .3, .15, .05, .03], clarinette: [1, .04, .72, .06, .48, .08, .22, .1, .14, .06, .08], hautbois: [.5, .65, 1, .9, .55, .35, .4, .3, .2, .12, .08, .05], basson: [.45, .9, 1, .7, .35, .3, .25, .15, .1, .08],
   trompette: [.55, .8, 1, .9, .75, .6, .45, .35, .26, .2, .15, .1, .08, .06], trombone: [.7, 1, .9, .7, .5, .36, .25, .17, .11, .07], cor: [1, .75, .45, .25, .13, .07, .04], sax: [.8, 1, .7, .62, .45, .35, .3, .18, .16, .1, .08, .05],
   harmonica: [.7, .6, 1, .5, .6, .4, .35, .3, .2, .15, .12, .1], accordeon: [.8, .7, .75, .6, .5, .45, .35, .3, .25, .2, .15, .1], eglise: [1, .8, .5, .6, .2, .3, .1, .35, .05, .15, 0, .1, 0, 0, 0, .16], violon: [1, .6, .65, .5, .35, .4, .22, .2, .18, .15, .12, .1, .09, .08, .07, .06, .05, .04],
-  verre: [1, 0, 0, .32, 0, 0, .14, 0, 0, .05], puls25: etroite(.25), puls12: etroite(.125),
+  verre: [1, 0, 0, .32, 0, 0, .14, 0, 0, .05], puls25: etroite(.25), puls12: etroite(.125), tirettes: [1, .9, .7, .5, 0, .35, 0, .3],
+  pompe: Array.from({ length: 14 }, (_, i) => -1 / (i + 1)), hache: Array.from({ length: 11 }, (_, i) => (i % 2 ? 0 : 1 / (i + 1))), // les allures du mouvement : partent du bas et remontent ; ouvert, puis fermé
 };
 const parContexte = new WeakMap();
-function outils(ctx) { let o = parContexte.get(ctx); if (!o) { const n = bruit(301), souffle = new AudioBuffer({ length: ctx.sampleRate * 2, sampleRate: ctx.sampleRate }), d = souffle.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = n(); parContexte.set(ctx, o = { ondes: new Map(), souffle }); } return o; }
-function onde(ctx, nom) { const { ondes } = outils(ctx); let w = ondes.get(nom); if (!w) { const l = TIMBRES[nom]; w = ctx.createPeriodicWave(new Float32Array(l.length + 1), Float32Array.from([0, ...l])); ondes.set(nom, w); } return w; }
+export function outils(ctx) { let o = parContexte.get(ctx); if (!o) { const n = bruit(301), souffle = new AudioBuffer({ length: ctx.sampleRate * 2, sampleRate: ctx.sampleRate }), d = souffle.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = n(); parContexte.set(ctx, o = { ondes: new Map(), souffle }); } return o; }
+/** L'onde d'un timbre, ou rien si c'est une forme de base du navigateur. */
+export function onde(ctx, nom) { if (!TIMBRES[nom]) return null; const { ondes } = outils(ctx); let w = ondes.get(nom); if (!w) { const l = TIMBRES[nom]; w = ctx.createPeriodicWave(new Float32Array(l.length + 1), Float32Array.from([0, ...l])); ondes.set(nom, w); } return w; }
 
 /** Fait sonner un son tenu ; renvoie ses sources, sa durée totale et le temps qu'il met à s'éteindre. `etire` allonge ou raccourcit cette fin. */
 export function sonTenu(ctx, sortie, nom, k, v, t, duree, etire = 1) {
@@ -263,7 +247,7 @@ export function sonTenu(ctx, sortie, nom, k, v, t, duree, etire = 1) {
     o.connect(vib); o.start(t); o.stop(tout); sources.push(o);
   }
   for (const [forme, ecart, octave, niveau, pos] of p.ondes) {
-    const o = ctx.createOscillator(), n = ctx.createGain(); if (TIMBRES[forme]) o.setPeriodicWave(onde(ctx, forme)); else o.type = forme; o.frequency.value = f * 2 ** octave; o.detune.value = ecart; n.gain.value = niveau;
+    const o = ctx.createOscillator(), n = ctx.createGain(); const w = onde(ctx, forme); if (w) o.setPeriodicWave(w); else o.type = forme; o.frequency.value = f * 2 ** octave; o.detune.value = ecart; n.gain.value = niveau;
     if (p.glisse) { o.frequency.setValueAtTime(f * 2 ** (octave + p.glisse[0] / 1200), t); o.frequency.setTargetAtTime(f * 2 ** octave, t, p.glisse[1]); }
     vib?.connect(o.detune); o.connect(n);
     if (pos) { const s = ctx.createStereoPanner(); s.pan.value = pos; n.connect(s); s.connect(entree); } else n.connect(entree);
@@ -289,7 +273,6 @@ const CATALOGUE = [
   ['Basses', '808', 'corde', '#9480D2', -2, { b808: 'Basse 808', b808courte: '808 courte', b808saturee: '808 saturée' }],
   ['Basses', 'Basse', 'corde', '#9480D2', -2, { bassedoigts: 'Basse électrique', slap: 'Basse slap', contrebasse: 'Contrebasse' }],
   ['Basses', 'Basse ronde', 'tenu', '#9480D2', -2, { ronde: 'Basse ronde', bassedouce: 'Basse douce', bassefeutree: 'Basse feutrée' }],
-  ['Basses', 'Basse synthé', 'tenu', '#9480D2', -2, { basse: 'Basse synthé', bassecarree: 'Basse carrée', basseacide: 'Basse acide', reese: 'Basse reese', wobble: 'Basse wobble' }],
   ['Pianos', 'Piano', 'corde', '#55AB98', 0, { piano: 'Piano', pianodoux: 'Piano doux', pianobrillant: 'Piano brillant', pianodroit: 'Piano droit', pianofeutre: 'Piano feutré', bastringue: 'Piano bastringue' }],
   ['Claviers', 'Piano électrique', 'corde', '#55AB98', 0, { epiano: 'Piano électrique', epianodoux: 'Électrique doux', epianobrillant: 'Électrique brillant', epianofm: 'Électrique FM' }],
   ['Claviers', 'Clavecin', 'corde', '#55AB98', 0, { clavecin: 'Clavecin', clavinet: 'Clavinet' }],
@@ -305,13 +288,18 @@ const CATALOGUE = [
   ['Cuivres', 'Cuivres', 'tenu', '#CBAE58', 0, { trompette: 'Trompette', cuivres: 'Section de cuivres', sax: 'Saxophone alto' }], ['Cuivres', 'Cuivres', 'tenu', '#CBAE58', -1, { trombone: 'Trombone', cor: 'Cor', saxtenor: 'Saxophone ténor' }], ['Cuivres', 'Cuivres', 'tenu', '#CBAE58', -2, { tuba: 'Tuba' }],
   ['Bois', 'Bois', 'tenu', '#7FB077', 0, { flute: 'Flûte', flutepan: 'Flûte de pan', clarinette: 'Clarinette', hautbois: 'Hautbois', harmonica: 'Harmonica' }], ['Bois', 'Bois', 'tenu', '#7FB077', -1, { basson: 'Basson' }],
   ['Voix', 'Chœur', 'tenu', '#C27DAF', 0, { choeur: 'Chœur « ah »', choeurou: 'Chœur « ou »', voixsolo: 'Voix solo' }],
-  ['Leads', 'Lead', 'tenu', '#C27DAF', 0, { lead: 'Lead', leadcarre: 'Lead carré', leaddoux: 'Lead doux', supersaw: 'Supersaw', huitbits: 'Lead 8 bits', synthcuivres: 'Cuivres synthé', theremine: 'Thérémine' }],
-  ['Plucks', 'Pluck', 'corde', '#C27DAF', 0, { pluck: 'Pluck', pluckcourt: 'Pluck court', pluckdoux: 'Pluck doux' }], ['Plucks', 'Pluck', 'tenu', '#C27DAF', 0, { stab: 'Stab' }],
-  ['Nappes', 'Nappe', 'tenu', '#6A8FDB', 0, { nappe: 'Nappe', nappeclaire: 'Nappe claire', nappesombre: 'Nappe sombre', nappeverre: 'Nappe de verre', nappechorale: 'Nappe chorale' }],
+  ['Basses synthé', 'Basse synthé', 'synthe', '#9480D2', -2, { basse: 'Basse synthé', bassecarree: 'Basse carrée', basseacide: 'Basse acide', reese: 'Basse reese', wobble: 'Basse wobble', glissee808: '808 glissée', bassenoire: 'Basse rage', basseanalogique: 'Basse analogique', bassefm: 'Basse FM', basseclub: 'Basse club', growl: 'Basse growl' }],
+  ['Leads', 'Lead', 'synthe', '#C27DAF', 0, { lead: 'Lead', leadcarre: 'Lead carré', leaddoux: 'Lead doux', supersaw: 'Supersaw', leadrage: 'Lead rage', leaddrill: 'Lead drill', hyper: 'Lead hyper', sifflet: 'Lead sifflet', parlant: 'Lead parlant', laser: 'Lead laser', quinte: 'Lead quinte', cassette: 'Lead cassette', huitbits: 'Lead 8 bits', synthcuivres: 'Cuivres synthé', theremine: 'Thérémine' }],
+  ['Plucks', 'Pluck', 'synthe', '#C27DAF', 0, { pluckneon: 'Pluck néon', pluckcristal: 'Pluck cristal', pluckbulle: 'Pluck bulle', pluckdrill: 'Pluck drill', stab: 'Stab' }], ['Plucks', 'Pluck', 'corde', '#C27DAF', 0, { pluck: 'Pluck', pluckcourt: 'Pluck court', pluckdoux: 'Pluck doux' }],
+  ['Claviers synthé', 'Clavier synthé', 'synthe', '#55AB98', 0, { clocheplugg: 'Cloche plugg', orgueclub: 'Orgue club', clavierfm: 'Clavier FM', clavierretro: 'Clavier rétro', clavierlofi: 'Clavier lo-fi' }],
+  ['Nappes', 'Nappe', 'synthe', '#6A8FDB', 0, { nappe: 'Nappe', nappeclaire: 'Nappe claire', nappesombre: 'Nappe sombre', nappeverre: 'Nappe de verre', nappechorale: 'Nappe chorale', galaxie: 'Nappe galaxie', balayee: 'Nappe balayée', brume: 'Nappe brume', pompee: 'Nappe pompée', hachee: 'Nappe hachée' }],
+  ['Effets synthé', 'Effet synthé', 'synthe', '#D9735F', 0, { sirene: 'Sirène', montee: 'Montée', zap: 'Zap' }],
 ];
-export const SONS = CATALOGUE.flatMap(([famille, element, sorte, couleur, octave, sons]) => Object.entries(sons).map(([id, nom]) => ({ id, nom, famille, element, sorte, couleur, octave })));
+export const SONS = CATALOGUE.flatMap(([famille, element, sorte, couleur, octave, sons]) => Object.entries(sons).map(([id, nom]) => ({ id, nom, famille, element, sorte: sorte === 'synthe' ? 'tenu' : sorte, synthe: sorte === 'synthe', couleur, octave })));
 /** Familles d'instruments, dans l'ordre de la section Instruments. */
-export const FAMILLES = ['Pianos', 'Claviers', 'Orgues', 'Cloches et lames', 'Guitares', 'Basses', 'Cordes', 'Cuivres', 'Bois', 'Voix', 'Leads', 'Plucks', 'Nappes'];
+export const FAMILLES = ['Pianos', 'Claviers', 'Orgues', 'Cloches et lames', 'Guitares', 'Basses', 'Cordes', 'Cuivres', 'Bois', 'Voix', 'Basses synthé', 'Leads', 'Plucks', 'Claviers synthé', 'Nappes', 'Effets synthé'];
+/** Celles des synthés, qui ont leur page à boutons. */
+export const FAMILLES_SYNTHE = FAMILLES.slice(FAMILLES.indexOf('Basses synthé'));
 export const calculerCorde = (id, k, sr) => cordes[id](k, sr); // pour les essais
 const parId = new Map(SONS.map((s) => [s.id, s]));
 export const sonParId = (id) => parId.get(id);

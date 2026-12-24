@@ -1,6 +1,7 @@
 // Le projet en cours, ses règles et l'historique d'annulation.
 // Temps mesuré en « ticks » : 96 par temps, donc 24 par pas et 384 par mesure (4/4).
 import { SONS, sonParId } from './sons.js';
+import { estSynthe, valeur, syntheLu } from './synthe.js';
 import { t, EN } from './langue.js';
 
 export const PAS = 24, TEMPS = 96, MESURE = 384, RACINE = 60;
@@ -22,11 +23,14 @@ export function signaler(...types) { const vus = new Set(); for (const t of type
 /* ---------- fabrication ---------- */
 export function nouveauCanal(idSon, extra = {}) {
   const s = sonParId(idSon);
-  return { id: identifiant(), son: idSon, nom: t(s?.nom ?? 'Son'), couleur: s?.couleur ?? COULEURS[9], volume: .8, pan: 0, muet: false, solo: false, ...extra };
+  return { id: identifiant(), son: idSon, nom: t(s?.nom ?? 'Son'), couleur: s?.couleur ?? COULEURS[9], volume: .8, pan: 0, muet: false, solo: false, ...(s?.synthe ? { synthe: {} } : {}), ...extra };
 }
 /** Réglages d'un instrument, tournés dans sa page. Zéro partout : le son tel qu'il est. [mini, maxi] */
 export const REGLAGES = { octave: [-3, 3], attaque: [0, 1], relache: [-1, 1], brillance: [-1, 1], vibrato: [0, 1], reverb: [0, 1], echo: [0, 1] };
-export const reglage = (c, nom) => c.reglages?.[nom] ?? 0;
+const PARTAGES = new Set(['octave', 'brillance', 'reverb', 'echo', 'sature', 'choeur']); // un synthé a les siens ; son moteur s'occupe des autres
+export const reglage = (c, nom) => (estSynthe(c) ? (PARTAGES.has(nom) ? valeur(c, nom) : 0) : c.reglages?.[nom] ?? 0);
+/** Donne un autre son à un canal. Un synthé arrive toujours avec ses réglages d'origine. */
+export function changerSon(c, son) { c.son = son; if (estSynthe(c)) c.synthe = {}; else delete c.synthe; }
 export function regler(c, nom, v) { const r = { ...c.reglages, [nom]: v }; if (!v) delete r[nom]; if (Object.keys(r).length) c.reglages = r; else delete c.reglages; }
 export const nouveauMotif = (nom, couleur, mesures = 1) => ({ id: identifiant(), nom, couleur, mesures, notes: {} });
 /** Le volume et la position d'une piste règlent ses clips audio ; les motifs ont ceux de leurs sons. Ses effets s'appliquent à tout ce qu'elle joue. */
@@ -119,7 +123,7 @@ export function verifier(p) {
   const cle = (v) => (typeof v === 'string' && /^[\w-]{1,64}$/.test(v) ? v : identifiant());
   const canaux = p.canaux.filter((c) => c && typeof c === 'object').map((c) => ({
     id: cle(c.id), son: SONS.some((s) => s.id === c.son) || /^fichier:[0-9a-f]{40}$/.test(c.son) ? c.son : 'kick', nom: txt(c.nom, t('Son')), couleur: couleur(c.couleur, COULEURS[0]),
-    volume: nb(c.volume, .8, 0, 1.25), pan: nb(c.pan, 0, -1, 1), muet: !!c.muet, solo: !!c.solo, ...reglagesLus(c.reglages),
+    volume: nb(c.volume, .8, 0, 1.25), pan: nb(c.pan, 0, -1, 1), muet: !!c.muet, solo: !!c.solo, ...(sonParId(c.son)?.synthe ? syntheLu(c) : reglagesLus(c.reglages)),
   }));
   const motifs = p.motifs.filter((m) => m && typeof m === 'object').map((m, i) => {
     const notes = {};

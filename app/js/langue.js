@@ -118,6 +118,22 @@ export const EN = {
   'Chœur « ou »': '“Ooh” choir', 'Voix solo': 'Solo voice', 'Leads': 'Leads', 'Supersaw': 'Supersaw',
   'Lead 8 bits': '8-bit lead', 'Cuivres synthé': 'Synth brass', 'Thérémine': 'Theremin', 'Plucks': 'Plucks',
   'Stab': 'Stab', 'Nappes': 'Pads', 'Nappe de verre': 'Glass pad', 'Nappe chorale': 'Choir pad',
+  // synthés
+  '{n} Hz': '{n} Hz', '{n} ms': '{n} ms', '{n} centièmes': '{n} cents', '{n} demi-ton': '{n} semitone', '{n} demi-tons': '{n} semitones', 'Sons du synthé': 'Synth sounds', 'Macros': 'Macros', 'Réglages du synthé': 'Synth settings',
+  'Son d’origine': 'Original sound', 'Instruments à montrer': 'Instruments to show', 'Remet tous les boutons de ce synthé comme au départ': 'Puts every knob of this synth back where it started', 'Tous': 'All', 'Principal': 'Main',
+  'Avancé': 'Advanced', 'Filtre': 'Filter', 'Coupure': 'Cutoff', 'Résonance': 'Resonance', 'Ouverture': 'Amount', 'Enveloppe': 'Envelope', 'Déclin': 'Decay', 'Maintien': 'Sustain', 'Saturation': 'Drive', 'Chorus': 'Chorus',
+  'Jeu': 'Playing', 'Mono': 'Mono', 'Glissé': 'Glide', 'Sortie': 'Output', 'Glisse le point : à droite plus clair, en haut plus de résonance': 'Drag the dot: right for brighter, up for more resonance',
+  'Une seule note à la fois : idéal pour les basses et les glissades': 'One note at a time: great for basses and slides', 'Oscillateur 1': 'Oscillator 1', 'Oscillateur 2': 'Oscillator 2', 'Forme de l’oscillateur 1': 'Oscillator 1 shape',
+  'Forme de l’oscillateur 2': 'Oscillator 2 shape', 'Désaccord': 'Detune', 'Largeur': 'Width', 'Niveau': 'Level', 'Matière': 'Texture', 'Sub': 'Sub', 'Souffle': 'Noise', 'Métal': 'Metal', 'Mouvement': 'Movement',
+  'Ce qui bouge': 'What moves', 'Allure du mouvement': 'Movement shape', 'Calé': 'Synced', 'Suit le tempo du morceau': 'Follows the song tempo', 'Vitesse': 'Speed', 'Mouvement du filtre': 'Filter movement',
+  'Sorte de filtre': 'Filter type', 'Montée': 'Rise', 'Descente': 'Fall', 'Sinus': 'Sine', 'Triangle': 'Triangle', 'Scie': 'Saw', 'Carré': 'Square', 'Impulsion large': 'Wide pulse', 'Impulsion fine': 'Thin pulse', 'Verre': 'Glass',
+  'Passe-bas': 'Low-pass', 'Passe-bande': 'Band-pass', 'Passe-haut': 'High-pass', 'Hauteur': 'Pitch', 'Vague': 'Wave', 'Pompe': 'Pump', 'Hachée': 'Gated', '4 mes.': '4 bars', '2 mes.': '2 bars', 'Mordant': 'Bite', 'Espace': 'Space',
+  'Ampleur': 'Width', 'Longueur': 'Length', 'Rondeur': 'Warmth', 'Claque': 'Snap', 'Acide': 'Acid', 'Glissade': 'Slide', 'Tension': 'Tension', 'Harmoniques': 'Harmonics', 'Attaque douce': 'Soft attack', 'Arcade': 'Arcade', 'Usure': 'Wear',
+  'Éclat': 'Sparkle', 'Rêve': 'Dream', 'Vent': 'Wind', 'Coupe': 'Chop', 'Basses synthé': 'Synth basses', '808 glissée': 'Sliding 808', 'Basse rage': 'Rage bass', 'Basse analogique': 'Analog bass', 'Basse FM': 'FM bass',
+  'Basse club': 'Club bass', 'Basse growl': 'Growl bass', 'Lead rage': 'Rage lead', 'Lead drill': 'Drill lead', 'Lead hyper': 'Hyper lead', 'Lead sifflet': 'Whistle lead', 'Lead parlant': 'Talking lead', 'Lead laser': 'Laser lead',
+  'Lead quinte': 'Fifth lead', 'Lead cassette': 'Tape lead', 'Pluck néon': 'Neon pluck', 'Pluck cristal': 'Crystal pluck', 'Pluck bulle': 'Bubble pluck', 'Pluck drill': 'Drill pluck', 'Cloche plugg': 'Plugg bell',
+  'Clavier synthé': 'Synth key', 'Claviers synthé': 'Synth keys', 'Orgue club': 'Club organ', 'Clavier FM': 'FM keys', 'Clavier rétro': 'Retro keys', 'Clavier lo-fi': 'Lo-fi keys', 'Nappe galaxie': 'Galaxy pad',
+  'Nappe balayée': 'Swept pad', 'Nappe brume': 'Mist pad', 'Nappe pompée': 'Pumping pad', 'Nappe hachée': 'Gated pad', 'Sirène': 'Siren', 'Effet synthé': 'Synth effect', 'Effets synthé': 'Synth effects', 'Zap': 'Zap',
 };
 
 export function t(texte, valeurs) {

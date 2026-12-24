@@ -123,7 +123,7 @@
   </section>
 
   <section id="panneau-instruments" class="panneau mobile" data-zone="instruments" aria-labelledby="titre-instruments" hidden>
-    <div class="outils"><h2 id="titre-instruments" data-aide="Glisser : déplacer le panneau, vers un bord pour l’y accrocher · Double-clic : le remettre à sa place">Instruments</h2><span class="commandes"><button class="rond agrandir" aria-pressed="false" data-aide="Agrandir ou réduire ce panneau"><svg class="ic"><use href="#i-agrandir"/></svg></button><button class="rond fermer" data-aide="Fermer ce panneau"><svg class="ic"><use href="#i-fermer"/></svg></button></span><input id="cherche-instruments" class="recherche" type="search" maxlength="60" spellcheck="false" placeholder="Chercher un instrument" aria-label="Chercher un instrument"></div>
+    <div class="outils"><h2 id="titre-instruments" data-aide="Glisser : déplacer le panneau, vers un bord pour l’y accrocher · Double-clic : le remettre à sa place">Instruments</h2><span class="commandes"><button class="rond agrandir" aria-pressed="false" data-aide="Agrandir ou réduire ce panneau"><svg class="ic"><use href="#i-agrandir"/></svg></button><button class="rond fermer" data-aide="Fermer ce panneau"><svg class="ic"><use href="#i-fermer"/></svg></button></span><input id="cherche-instruments" class="recherche" type="search" maxlength="60" spellcheck="false" placeholder="Chercher un instrument" aria-label="Chercher un instrument"><div class="bascule" id="rayon-instruments" role="radiogroup" aria-label="Instruments à montrer"><button role="radio" aria-checked="true" data-rayon-i="">Tous</button><button role="radio" aria-checked="false" data-rayon-i="synthe">Synthés</button></div></div>
     <div id="liste-instruments" role="region" aria-label="Instruments"></div>
   </section>
 
@@ -133,6 +133,7 @@
       <button id="vers-piano" class="petit" data-aide="Écrire ses notes dans le piano roll"><svg class="ic"><use href="#i-touches"/></svg>Piano roll</button><span class="commandes"><button class="rond agrandir" aria-pressed="false" data-aide="Agrandir ou réduire ce panneau"><svg class="ic"><use href="#i-agrandir"/></svg></button><button class="rond fermer" data-aide="Fermer ce panneau"><svg class="ic"><use href="#i-fermer"/></svg></button></span></div>
     <div id="instrument">
       <div id="reglages-instrument"></div>
+      <div id="synthe" hidden></div>
       <div class="barre-clavier"><button id="enregistrer-notes" class="petit" aria-pressed="false" data-aide="Enregistre ce que tu joues et le pose dans la playlist"><i></i><span>Enregistrer</span></button>
         <label class="choix" data-aide="Cale les notes jouées sur la grille quand l’enregistrement se termine">Caler <select id="calage-notes"></select></label><span id="etat-midi"></span><span class="pousse"></span>
         <span class="pas-a-pas" data-aide="Monter ou descendre d’une octave (flèches gauche et droite)"><button class="rond" data-octave="-1" aria-label="Octave du dessous"><svg class="ic"><use href="#i-moins"/></svg></button><b id="octave-clavier"></b><button class="rond" data-octave="1" aria-label="Octave du dessus"><svg class="ic"><use href="#i-plus"/></svg></button></span></div>

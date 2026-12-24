@@ -1,5 +1,5 @@
 // Projets, sons importés et sauvegarde automatique.
-import { etat, echantillons, reglagesEffets, charger, projetVide, nouveauCanal, valider, signaler, nommer } from './modele.js';
+import { etat, echantillons, reglagesEffets, charger, projetVide, nouveauCanal, changerSon, valider, signaler, nommer } from './modele.js';
 import { avis, dialogue } from './ui.js';
 import { sonParId } from './sons.js';
 import { lireReglages } from './effets.js';
@@ -75,7 +75,7 @@ export const nomAutomatique = (c) => [t(sonParId(c.son)?.nom ?? ''), echantillon
 export async function garderSon(octets, nom) { const cle = 'fichier:' + [...new Uint8Array(await crypto.subtle.digest('SHA-1', octets))].map((b) => b.toString(16).padStart(2, '0')).join(''); if (!echantillons.has(cle)) await recevoir(cle, nom.slice(0, 40), octets); return cle; }
 /** Garde le son, puis crée un canal ou change le son d'un canal. */
 async function poser(octets, titre, { remplacer = null, couleur } = {}) {
-  const nom = titre.slice(0, 40), cle = await garderSon(octets, nom); if (remplacer && etat.projet.canaux.includes(remplacer)) { if (nomAutomatique(remplacer)) { remplacer.nom = nom; if (couleur) remplacer.couleur = couleur; } remplacer.son = cle; } else { const c = nouveauCanal(cle, { nom, ...(couleur ? { couleur } : {}) }); etat.projet.canaux.push(c); etat.canal = c.id; }
+  const nom = titre.slice(0, 40), cle = await garderSon(octets, nom); if (remplacer && etat.projet.canaux.includes(remplacer)) { if (nomAutomatique(remplacer)) { remplacer.nom = nom; if (couleur) remplacer.couleur = couleur; } changerSon(remplacer, cle); } else { const c = nouveauCanal(cle, { nom, ...(couleur ? { couleur } : {}) }); etat.projet.canaux.push(c); etat.canal = c.id; }
 }
 export async function ajouterSon(octets, nom, options) { await poser(octets, nom, options); valider('canaux', 'canal'); }
 
