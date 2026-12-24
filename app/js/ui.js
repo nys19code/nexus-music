@@ -75,16 +75,21 @@ document.addEventListener('pointerout', (e) => { const c = e.target.closest?.('[
 document.addEventListener('pointerdown', () => cacherBulle(), true);
 for (const b of document.querySelectorAll('button[data-aide]:not([aria-label])')) if (!b.textContent.trim()) b.setAttribute('aria-label', b.dataset.aide);
 
+/** Ce que les automations font des boutons ; rempli par automation-vue.js. */
+export const automates = { valeur: () => undefined, existe: () => false, texte: () => '' };
+/** Relie une commande à ce qu'elle règle : un clic droit dessus propose alors une automation. */
+export function lier(e, cible, nom) { if (cible) { e.dataset.cible = cible; e.dataset.nom = nom; } else delete e.dataset.cible; e.classList.toggle('automatise', !!cible && automates.existe(cible)); return cible ? automates.valeur(cible) : undefined; }
+
 /* ---------- bouton rotatif ---------- */
 /** Glisser vers le haut ou le bas, molette, flèches ; double-clic pour revenir à la valeur de départ. */
-/** `reel`, s'il est donné : la valeur vraiment entendue, quand autre chose que la main la déplace. */
-export function rotatif({ nom, min, max, depart, lire, ecrire, finir, texte, reel }) {
+/** `reel`, s'il est donné : la valeur vraiment entendue, quand autre chose que la main la déplace. `cible` : ce qu'une automation peut régler. */
+export function rotatif({ nom, min, max, depart, lire, ecrire, finir, texte, reel, cible }) {
   const e = creer('div', { class: 'rotatif', role: 'slider', tabindex: 0, 'aria-label': nom, 'aria-valuemin': min, 'aria-valuemax': max, html: '<svg viewBox="0 0 32 32"><path class="fond"/><path class="arc"/><path class="ajout"/><line/></svg>' });
   const pt = (a, r) => { const x = (a - 90) * Math.PI / 180; return `${16 + r * Math.cos(x)} ${16 + r * Math.sin(x)}`; };
   const arc = (a, b) => { if (a > b) [a, b] = [b, a]; return b - a < .5 ? '' : `M${pt(a, 13)}A13 13 0 ${b - a > 180 ? 1 : 0} 1 ${pt(b, 13)}`; };
   const angle = (v) => -135 + 270 * (v - min) / (max - min);
   $('.fond', e).setAttribute('d', arc(-135, 135));
-  const dessiner = () => { const v = lire(), a = angle(v); $('.arc', e).setAttribute('d', arc(angle(min < 0 ? 0 : min), a)); if (reel) $('.ajout', e).setAttribute('d', arc(a, angle(reel()))); const [x1, y1] = pt(a, 4).split(' '), [x2, y2] = pt(a, 9.5).split(' '), l = $('line', e); l.setAttribute('x1', x1); l.setAttribute('y1', y1); l.setAttribute('x2', x2); l.setAttribute('y2', y2); e.setAttribute('aria-valuenow', v.toFixed(2)); e.setAttribute('aria-valuetext', texte(v)); e.dataset.aide = t('{nom} : {valeur}', { nom, valeur: texte(v) }); };
+  const dessiner = () => { const joue = cible ? lier(e, cible(), nom) : undefined, v = joue === undefined || e.dataset.tourne ? lire() : min + joue * (max - min), a = angle(v); $('.arc', e).setAttribute('d', arc(angle(min < 0 ? 0 : min), a)); if (reel) $('.ajout', e).setAttribute('d', arc(a, angle(reel()))); const [x1, y1] = pt(a, 4).split(' '), [x2, y2] = pt(a, 9.5).split(' '), l = $('line', e); l.setAttribute('x1', x1); l.setAttribute('y1', y1); l.setAttribute('x2', x2); l.setAttribute('y2', y2); e.setAttribute('aria-valuenow', v.toFixed(2)); e.setAttribute('aria-valuetext', texte(v)); e.dataset.aide = t('{nom} : {valeur}', { nom, valeur: texte(v) }); };
   const mettre = (v, fin) => { ecrire(borne(v, min, max)); dessiner(); montrerBulle(e, texte(lire())); if (fin) finir(); };
   let y0, v0, minuterie;
   e.addEventListener('pointerdown', (ev) => { if (ev.button) return; ev.preventDefault(); e.focus({ preventScroll: true }); e.setPointerCapture(ev.pointerId); y0 = ev.clientY; v0 = lire(); e.dataset.tourne = 1; });

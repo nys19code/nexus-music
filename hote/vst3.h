@@ -90,7 +90,17 @@ struct IComponentHandler2 : FUnknown {
   virtual tresult __stdcall setDirty(TBool) = 0; virtual tresult __stdcall requestOpenEditor(FIDString) = 0; virtual tresult __stdcall startGroupEdit() = 0; virtual tresult __stdcall finishGroupEdit() = 0;
   static constexpr Uid iid{ 0xF040B4B3, 0xA36045EC, 0xABCDC045, 0xB4D5A2CC };
 };
-struct ParameterInfo { ParamID id; String128 title, shortTitle, units; int32_t stepCount; ParamValue defaultNormalizedValue; int32_t unitId, flags; };
+/** Le menu du clic droit : le plugin y met ses lignes, l'hôte les siennes. */
+struct IContextMenuItem { enum { kIsSeparator = 1, kIsDisabled = 2, kIsChecked = 4, kIsGroupStart = 8 | 2, kIsGroupEnd = 16 | 1 }; String128 name; int32_t tag, flags; };
+struct IContextMenuTarget : FUnknown { virtual tresult __stdcall executeMenuItem(int32_t tag) = 0; static constexpr Uid iid{ 0x3CDF2E75, 0x85D34144, 0xBF86D36B, 0xD7C4894D }; };
+struct IContextMenu : FUnknown {
+  virtual int32_t __stdcall getItemCount() = 0; virtual tresult __stdcall getItem(int32_t i, IContextMenuItem&, IContextMenuTarget**) = 0; virtual tresult __stdcall addItem(const IContextMenuItem&, IContextMenuTarget*) = 0;
+  virtual tresult __stdcall removeItem(const IContextMenuItem&, IContextMenuTarget*) = 0; virtual tresult __stdcall popup(int32_t x, int32_t y) = 0; static constexpr Uid iid{ 0x2E93C863, 0x0C9C4588, 0x97DBECF5, 0xAD17817D };
+};
+struct IComponentHandler3 : FUnknown { virtual IContextMenu* __stdcall createContextMenu(IPlugView*, const ParamID*) = 0; static constexpr Uid iid{ 0x69F11617, 0xD26B400D, 0xA4B6B964, 0x7B6EBBAB }; };
+/** Certaines fenêtres savent dire quel réglage se trouve à un endroit. */
+struct IParameterFinder : FUnknown { virtual tresult __stdcall findParameter(int32_t x, int32_t y, ParamID&) = 0; static constexpr Uid iid{ 0x0F618302, 0x215D4587, 0xA512073C, 0x77B9D383 }; };
+struct ParameterInfo { enum { kCanAutomate = 1, kIsReadOnly = 2, kIsHidden = 16 }; ParamID id; String128 title, shortTitle, units; int32_t stepCount; ParamValue defaultNormalizedValue; int32_t unitId, flags; };
 struct IEditController : IPluginBase {
   virtual tresult __stdcall setComponentState(IBStream*) = 0; virtual tresult __stdcall setState(IBStream*) = 0; virtual tresult __stdcall getState(IBStream*) = 0; virtual int32_t __stdcall getParameterCount() = 0; virtual tresult __stdcall getParameterInfo(int32_t, ParameterInfo&) = 0;
   virtual tresult __stdcall getParamStringByValue(ParamID, ParamValue, String128) = 0; virtual tresult __stdcall getParamValueByString(ParamID, char16_t*, ParamValue&) = 0; virtual ParamValue __stdcall normalizedParamToPlain(ParamID, ParamValue) = 0; virtual ParamValue __stdcall plainParamToNormalized(ParamID, ParamValue) = 0;

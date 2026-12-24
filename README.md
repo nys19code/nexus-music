@@ -9,6 +9,7 @@ https://github.com/user-attachments/assets/a0aef2ed-3375-4c12-99c2-6636c307b0c7
 ![L’accueil : projets, dossiers et albums](captures/accueil.png)
 ![Un album, à ranger dans l’ordre voulu](captures/album.png)
 ![La playlist](captures/playlist.png)
+![Des automations dessinées dans la playlist](captures/automation.png)
 ![Table de mixage et plugins](captures/mixage.png)
 ![La page d'un synthé](captures/synthe.png)
 
@@ -34,6 +35,7 @@ Les panneaux se déplacent en glissant leur titre (ou leur bouton) : près d'un 
 - **Instruments** : 126 instruments rangés par famille, tous calculés par l'application. Chacun a sa page, avec un clavier (souris, lettres du clavier, clavier MIDI) et ses réglages. Ce qu'on joue pendant l'enregistrement devient un motif dans la playlist.
 - **Synthés** : 49 synthés (basses, leads, plucks, claviers, nappes, effets) avec leur page à boutons : quatre macros, filtre que l'on tire à la souris, enveloppe, effets, et un volet « Avancé » pour les oscillateurs et le mouvement. On tourne pendant que ça joue.
 - **Plugins** : les effets VST3 (64 bits) installés sur l'ordinateur se glissent sur une piste de la playlist, qui les applique à tout ce qu'elle joue. Chacun tourne dans son propre programme : s'il plante, la musique continue. Les instruments VST ne sont pas pris en charge.
+- **Automations** : clic droit sur un bouton (mixage, channel rack, instrument, synthé, plugin, volume général), « Créer une automation ». Une courbe se pose dans la playlist et tourne le bouton pendant la lecture, comme à l'export. Clic : ajouter un point ; tirer le milieu d'un trait : le plier ; double-clic : enlever un point ; le titre déplace le clip.
 - **Table de mixage** : une colonne par son, une par piste audio, et le Master.
 - **Bibliothèque** : les sons intégrés et ceux des dossiers de l'ordinateur, rangés par genre d'après leur nom. Import de drum packs (dossier ou `.zip`), filtres par style, recherche, écoute aux flèches, tempo et tonalité affichés. Un son se glisse sur une ligne du channel rack (il la remplace), à côté (il s'ajoute) ou sur une piste. Au premier lancement, `Documents\FL` est ajouté s'il existe.
 - **Paramètres** : thème clair ou sombre, couleur au choix, langue (français ou anglais), sortie et entrée son, débits, clavier MIDI.
@@ -55,7 +57,7 @@ Les panneaux se déplacent en glissant leur titre (ou leur bouton) : près d'un 
 | Ctrl + E | Exporter en audio |
 | Ctrl + H | L'accueil |
 | Ctrl + , | Paramètres |
-| Clic droit | Le menu d'un clip ou d'un motif ; effacer dans le channel rack et le piano roll |
+| Clic droit | Créer l'automation d'un bouton ; le menu d'un clip ou d'un motif ; effacer dans le channel rack et le piano roll |
 | Maj + glisser | Copier |
 | Ctrl + D | Dupliquer à la suite |
 | Ctrl + molette, Alt + molette | Zoom en largeur, en hauteur |

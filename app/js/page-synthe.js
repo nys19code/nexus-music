@@ -17,15 +17,17 @@ const TEXTES = {
   vitesse: (v, c) => (c && reglee(c, 'cale') ? t(division(v)[1]) : hertz(v)), glisse: duree, vibrato: (v) => pourcent(v / 60), brillance: signe,
 };
 const texte = (n, v, c) => (TEXTES[n] ?? pourcent)(v, c);
+export const dire = texte;
+const cible = (champ) => () => { const c = actuel(); return c && `canal:${c.id}:${champ}`; };
 
 /* ---------- les commandes ---------- */
 function apres() { moteur.synchroniser(); sale = true; }
 /** Un bouton de réglage. Le petit arc clair montre jusqu'où une macro l'emmène. */
 function bouton(n, titre) {
-  const [min, max] = course(n), r = rotatif({ nom: t(titre), min, max, depart: position(n, origine(actuel(), n)), texte: (x) => texte(n, depuis(n, x), actuel()), lire: () => { const c = actuel(); return c ? position(n, reglee(c, n)) : min; }, reel: () => { const c = actuel(); return c ? position(n, valeur(c, n)) : min; }, ecrire: (x) => { const c = actuel(); if (!c) return; reglerSynthe(c, n, Math.abs(x - position(n, origine(c, n))) < 1e-6 ? origine(c, n) : depuis(n, x)); apres(); }, finir: () => valider('melange') });
+  const [min, max] = course(n), r = rotatif({ cible: cible(`s.${n}`), nom: t(titre), min, max, depart: position(n, origine(actuel(), n)), texte: (x) => texte(n, depuis(n, x), actuel()), lire: () => { const c = actuel(); return c ? position(n, reglee(c, n)) : min; }, reel: () => { const c = actuel(); return c ? position(n, valeur(c, n)) : min; }, ecrire: (x) => { const c = actuel(); if (!c) return; reglerSynthe(c, n, Math.abs(x - position(n, origine(c, n))) < 1e-6 ? origine(c, n) : depuis(n, x)); apres(); }, finir: () => valider('melange') });
   return creer('div', { class: 'reglage', 'data-reglage': n }, r, creer('span', {}, t(titre)));
 }
-function deCanal(champ, titre, min, max, depart, dire) { return creer('div', { class: 'reglage', 'data-reglage': champ }, rotatif({ nom: t(titre), min, max, depart, texte: dire, lire: () => actuel()?.[champ] ?? depart, ecrire: (v) => { const c = actuel(); if (c) { c[champ] = v; moteur.synchroniser(); } }, finir: () => valider('melange') }), creer('span', {}, t(titre))); }
+function deCanal(champ, titre, min, max, depart, dire) { return creer('div', { class: 'reglage', 'data-reglage': champ }, rotatif({ cible: cible(champ), nom: t(titre), min, max, depart, texte: dire, lire: () => actuel()?.[champ] ?? depart, ecrire: (v) => { const c = actuel(); if (c) { c[champ] = v; moteur.synchroniser(); } }, finir: () => valider('melange') }), creer('span', {}, t(titre))); }
 function choix(n, nom) { const s = creer('select', { 'data-choix': n, 'aria-label': t(nom) }, ...Object.entries(CHOIX[n]).map(([v, x]) => creer('option', { value: v }, t(x)))); s.addEventListener('change', () => { const c = actuel(); if (c) { reglerSynthe(c, n, s.value); apres(); valider('melange'); } s.blur(); }); return s; }
 function coche(n, nom, aide) { return creer('button', { class: 'coche', 'data-coche': n, 'data-aide': aide, onclick: (e) => { const c = actuel(); if (c) { reglerSynthe(c, n, !reglee(c, n)); apres(); valider('melange'); } e.currentTarget.blur(); } }, t(nom)); }
 const carte = (titre, entete, ...corps) => creer('section', { class: 'carte', 'aria-label': t(titre) }, creer('header', {}, creer('h3', {}, t(titre)), ...entete), creer('div', { class: 'boutons-synthe' }, ...corps));
@@ -62,7 +64,7 @@ export function dessinerSynthe() {
   if (neuve !== cle) {
     const change = !cle.startsWith(`${c.id}/${c.son}/`); cle = neuve;
     $('.corps-synthe', boite).replaceChildren(
-      creer('div', { class: 'tete-synthe' }, creer('section', { class: 'carte macros', 'aria-label': t('Macros') }, ...macros(c.son).map(([nom], i) => creer('div', { class: 'reglage', 'data-macro': i }, rotatif({ nom: t(nom), min: -1, max: 1, depart: 0, texte: signe, lire: () => { const x = actuel(); return x ? macro(x, i) : 0; }, ecrire: (v) => { const x = actuel(); if (x) { reglerMacro(x, i, v); apres(); suivre(); } }, finir: () => valider('melange') }), creer('span', {}, t(nom))))),
+      creer('div', { class: 'tete-synthe' }, creer('section', { class: 'carte macros', 'aria-label': t('Macros') }, ...macros(c.son).map(([nom], i) => creer('div', { class: 'reglage', 'data-macro': i }, rotatif({ cible: cible(`m.${i}`), nom: t(nom), min: -1, max: 1, depart: 0, texte: signe, lire: () => { const x = actuel(); return x ? macro(x, i) : 0; }, ecrire: (v) => { const x = actuel(); if (x) { reglerMacro(x, i, v); apres(); suivre(); } }, finir: () => valider('melange') }), creer('span', {}, t(nom))))),
         creer('section', { class: 'ecran' }, toile('onde-synthe'), creer('b', {}, t(s.nom)), creer('small', {}, t(s.famille)))),
       creer('div', { class: 'volets' }, creer('div', { class: 'bascule', role: 'tablist', 'aria-label': t('Réglages du synthé') }, ...[['principal', 'Principal'], ['avance', 'Avancé']].map(([v, n]) => creer('button', { role: 'tab', 'aria-selected': volet === v, 'data-volet': v, onclick: () => choisirVolet(v) }, t(n)))), creer('span', { class: 'pousse' }), creer('button', { class: 'petit', id: 'son-origine', 'data-aide': 'Remet tous les boutons de ce synthé comme au départ', onclick: () => { const x = actuel(); if (!x) return; x.synthe = {}; apres(); valider('melange'); } }, t('Son d’origine'))),
       creer('div', { class: 'cartes' }, ...VOLETS[volet]()));

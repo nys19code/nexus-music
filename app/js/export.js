@@ -39,7 +39,7 @@ export async function calculer(zone, debit, suivre = () => {}, arret = {}) {
 const temps = (s) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`, taille = (o) => t('{n} Mo', { n: nombre(o < 1e7 ? Math.max(.1, Math.round(o / 1e5) / 10) : Math.round(o / 1e6)) });
 export async function ouvrirExport(moteur, terminer) {
   if ($('dialog[open]')) return; await terminer(); if (moteur.enLecture) moteur.arreter(); $('#lecture').blur();
-  if (!etat.projet.clips.length) return void avis(t('La playlist est vide : pose d’abord un motif ou un son.')); if (!window.pont) return void avis(t('L’enregistrement marche dans l’application Windows.'));
+  if (!etat.projet.clips.some((c) => !c.auto)) return void avis(t('La playlist est vide : pose d’abord un motif ou un son.')); if (!window.pont) return void avis(t('L’enregistrement marche dans l’application Windows.'));
   const p = etat.projet, b = p.boucle, d = creer('dialog', { class: 'export', 'aria-labelledby': 'titre-export' }), arret = {}; let quoi = b.active ? 'boucle' : 'tout', travail = false;
   const zone = () => (quoi === 'boucle' ? { debut: b.debut, fin: b.fin, boucle: true } : { debut: 0, fin: finMorceau(), boucle: false }), debit = () => (preferences.format === 'mp3' && ![44100, 48000].includes(moteur.ctx.sampleRate) ? 48000 : moteur.ctx.sampleRate);
   const titre = (x) => creer('h2', { id: 'titre-export' }, x), boutons = (...l) => creer('div', { class: 'boutons' }, ...l), fermer = (nom, principal) => creer('button', { class: principal ? 'principal' : 'petit', onclick: () => d.close() }, nom);
@@ -52,7 +52,7 @@ export async function ouvrirExport(moteur, terminer) {
   }
   async function lancer() {
     const format = preferences.format, f = await window.pont.export.choisir({ nom: p.nom, format, titre: t('Exporter le morceau'), genre: t(format === 'mp3' ? 'Musique MP3' : 'Son WAV') }); if (!f || !d.isConnected) return;
-    const barre = creer('i'), etape = creer('p', { role: 'status' }, t('Préparation…')), stop = creer('button', { class: 'petit', id: 'annuler-export', onclick: () => { arret.demande = true; stop.disabled = true; } }, t('Annuler')), jauge = creer('div', { class: 'jauge', role: 'progressbar', 'aria-label': t('Avancement'), 'aria-valuemin': 0, 'aria-valuemax': 100 }, barre); arret.demande = false; travail = true;
+    const barre = creer('i'), etape = creer('p', { role: 'status' }, t('Préparation…')), stop = creer('button', { class: 'petit', id: 'annuler-export', onclick: () => { arret.demande = true; stop.disabled = true; } }, t('Annuler')), jauge = creer('div', { class: 'avancement', role: 'progressbar', 'aria-label': t('Avancement'), 'aria-valuemin': 0, 'aria-valuemax': 100 }, barre); arret.demande = false; travail = true;
     d.replaceChildren(titre(t('Export en cours…')), jauge, etape, boutons(stop)); stop.focus(); const suivre = (x) => { barre.style.transform = `scaleX(${x})`; jauge.setAttribute('aria-valuenow', Math.round(x * 100)); etape.textContent = t('Calcul du son : {n} %', { n: Math.round(x * 100) }); };
     try {
       const r = await calculer(zone(), debit(), suivre, arret); if (r.pic < SILENCE) throw Object.assign(new Error('silence'), { dire: 'On n’entend rien dans cette partie : des pistes sont peut-être coupées.' });

@@ -2,6 +2,7 @@
 // Temps mesuré en « ticks » : 96 par temps, donc 24 par pas et 384 par mesure (4/4).
 import { SONS, sonParId } from './sons.js';
 import { estSynthe, valeur, syntheLu } from './synthe.js';
+import { autoLu, cibleExiste } from './automation.js';
 import { t, EN } from './langue.js';
 
 export const PAS = 24, TEMPS = 96, MESURE = 384, RACINE = 60;
@@ -63,7 +64,10 @@ export const estAudio = (c) => !!c.audio;
 export function changerTempo(v) { etat.projet.tempo = v; for (const c of etat.projet.clips) if (c.audio) c.d = c.s * vitesse(); }
 export const nouveauClipAudio = (cle, nom, piste, t, s, extra = {}) => ({ id: identifiant(), audio: cle, nom, couleur: COULEURS[5], piste, t: arrondi(t), d: s * vitesse(), o: 0, s, v: 1, fi: 0, fo: 0, ...extra });
 export const notesDe = (m, canal) => m.notes[canal] ?? (m.notes[canal] = []);
-export const finMorceau = () => Math.max(MESURE, ...etat.projet.clips.map((c) => Math.ceil((c.t + c.d) / MESURE) * MESURE));
+/** Une automation ne fait pas de son : elle n'allonge pas le morceau. */
+export const finMorceau = () => Math.max(MESURE, ...etat.projet.clips.filter((c) => !c.auto).map((c) => Math.ceil((c.t + c.d) / MESURE) * MESURE));
+/** Une copie d'un clip, avec ses propres points si c'est une automation. */
+export const copieClip = (c, extra = {}) => ({ ...c, ...(c.pts ? { pts: structuredClone(c.pts) } : {}), id: identifiant(), ...extra });
 
 /** Un canal s'affiche en pas tant que ses notes tiennent toutes sur la grille, à la hauteur d'origine. */
 export const enPas = (notes) => !notes || notes.every((n) => n.k === RACINE && n.d === PAS && n.t % PAS === 0);
@@ -75,6 +79,7 @@ export const historique = { peutAnnuler: () => passe.length > 0, peutRefaire: ()
 function reparer() {
   if (!etat.projet.motifs.some((m) => m.id === etat.motif)) etat.motif = etat.projet.motifs[0].id;
   if (!etat.projet.canaux.some((c) => c.id === etat.canal)) etat.canal = etat.projet.canaux[0]?.id ?? null;
+  if (etat.projet.clips.some((c) => c.auto && !cibleExiste(c.auto))) etat.projet.clips = etat.projet.clips.filter((c) => !c.auto || cibleExiste(c.auto)); // le son, la piste ou le plugin réglé n'existe plus
 }
 /** À appeler à la fin de chaque geste : enregistre une étape d'annulation si quelque chose a changé. */
 export function valider(...types) {
@@ -139,8 +144,9 @@ export function verifier(p) {
   // les projets d'avant avaient 8 pistes : ils passent à 24, ensuite on respecte le nombre choisi
   while (pistes.length < (p.format >= 2 ? 1 : PISTES)) pistes.push(nouvellePiste(pistes.length + 1));
   const tempo = nb(p.tempo, 120, 40, 260), audio = (c) => typeof c.audio === 'string' && /^fichier:[0-9a-f]{40}$/.test(c.audio) && Number.isFinite(c.s) && c.s > 0;
-  const clips = (Array.isArray(p.clips) ? p.clips : []).filter((c) => c && (audio(c) || motifs.some((m) => m.id === c.motif)) && pistes.some((x) => x.id === c.piste) && Number.isFinite(c.t) && Number.isFinite(c.d))
-    .map((c) => (audio(c) ? { id: cle(c.id), audio: c.audio, nom: txt(c.nom, t('Son')), couleur: couleur(c.couleur, COULEURS[5]), piste: c.piste, t: Math.max(0, arrondi(c.t)), d: c.s * vitesse({ tempo }), o: nb(c.o, 0, 0, 1e6), s: c.s, v: nb(c.v, 1, 0, 2), fi: nb(c.fi, 0, 0, c.s), fo: nb(c.fo, 0, 0, c.s) }
+  const lues = new Map((Array.isArray(p.clips) ? p.clips : []).filter((c) => c?.auto).map((c) => [c, autoLu(c, { canaux, pistes })]));
+  const clips = (Array.isArray(p.clips) ? p.clips : []).filter((c) => c && (audio(c) || lues.get(c) || motifs.some((m) => m.id === c.motif)) && pistes.some((x) => x.id === c.piste) && Number.isFinite(c.t) && Number.isFinite(c.d))
+    .map((c) => (lues.get(c) ? { id: cle(c.id), ...lues.get(c), nom: txt(c.nom, t('Automation')), couleur: couleur(c.couleur, COULEURS[6]), piste: c.piste, t: Math.max(0, arrondi(c.t)), d: Math.max(1 / 64, arrondi(c.d)) } : audio(c) ? { id: cle(c.id), audio: c.audio, nom: txt(c.nom, t('Son')), couleur: couleur(c.couleur, COULEURS[5]), piste: c.piste, t: Math.max(0, arrondi(c.t)), d: c.s * vitesse({ tempo }), o: nb(c.o, 0, 0, 1e6), s: c.s, v: nb(c.v, 1, 0, 2), fi: nb(c.fi, 0, 0, c.s), fo: nb(c.fo, 0, 0, c.s) }
       : { id: cle(c.id), motif: c.motif, piste: c.piste, t: Math.max(0, arrondi(c.t)), d: Math.max(1 / 64, arrondi(c.d)), o: Math.max(0, arrondi(nb(c.o, 0, 0, 1e7))) }));
   const debut = arrondi(nb(p.boucle?.debut, 0, 0, 1e7)), fin = arrondi(nb(p.boucle?.fin, 4 * MESURE, 0, 1e7));
   return traduireNoms({
@@ -184,8 +190,8 @@ export function supprimerMotif(m) {
 }
 /** Coupe un clip en deux au tick t ; renvoie le morceau de droite. */
 export function trancherClip(c, t) {
-  if (t <= c.t || t >= c.t + c.d) return null; const fin = c.t + c.d, droite = { ...c, id: identifiant(), t, d: fin - t };
-  if (c.audio) { const x = (t - c.t) / vitesse(); droite.o = c.o + x; droite.s = c.s - x; droite.fi = 0; droite.fo = Math.min(c.fo, droite.s); c.s = x; c.fo = 0; c.fi = Math.min(c.fi, x); c.d = x * vitesse(); } else { droite.o = (c.o + t - c.t) % longueur(motifParId(c.motif)); c.d = t - c.t; }
+  if (t <= c.t || t >= c.t + c.d) return null; const fin = c.t + c.d, droite = copieClip(c, { t, d: fin - t });
+  if (c.audio) { const x = (t - c.t) / vitesse(); droite.o = c.o + x; droite.s = c.s - x; droite.fi = 0; droite.fo = Math.min(c.fo, droite.s); c.s = x; c.fo = 0; c.fi = Math.min(c.fi, x); c.d = x * vitesse(); } else if (c.auto) { droite.o = c.o + t - c.t; c.d = t - c.t; } else { droite.o = (c.o + t - c.t) % longueur(motifParId(c.motif)); c.d = t - c.t; }
   etat.projet.clips.push(droite); return droite;
 }
 /** Libère un passage d'une piste pour une nouvelle prise : l'audio qui s'y trouvait est raccourci, comme dans BandLab. */

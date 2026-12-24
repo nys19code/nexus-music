@@ -1,7 +1,7 @@
 // Fil des effets : un programme « nexus-vst » par effet, et le va-et-vient du son et des commandes entre lui et la page.
 const { spawn } = require('child_process');
 process.parentPort.on('message', ({ data, ports: [son, commandes] }) => {
-  const p = spawn(data.hote, [data.fichier, String(data.debit), '1024', String(data.parent), data.titre, data.fenetre, data.horsLigne ? 'export' : 'direct'], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: false });
+  const p = spawn(data.hote, [data.fichier, String(data.debit), '1024', String(data.parent), data.titre, data.fenetre, data.horsLigne ? 'export' : 'direct', data.menu], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: false });
   let recu = [], total = 0, fini = false;
   const envoyer = (type, contenu) => { if (fini) return; const e = Buffer.allocUnsafe(5); e.writeUInt32LE((contenu?.byteLength ?? 0) + 1); e[4] = type.charCodeAt(0); p.stdin.write(contenu?.byteLength ? Buffer.concat([e, Buffer.from(contenu)]) : e); };
   const finir = (texte) => { if (fini) return; fini = true; commandes.postMessage({ type: 'fin', texte }); setTimeout(() => { son.close(); commandes.close(); }, 200); };

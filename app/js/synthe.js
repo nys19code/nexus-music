@@ -154,8 +154,8 @@ export function jouerSynthe(ctx, sortie, id, V, k, v, t, duree, { de = null, tem
   const doseSouffle = gain(0); if (V.souffle || complet) { const s = ctx.createBufferSource(); s.buffer = outils(ctx).souffle; s.loop = true; s.connect(doseSouffle).connect(vers); s.start(t, (k * .137) % 1.5); s.stop(tout); sources.push(s); }
   const doseMetal = gain(0); if (V.metal || complet) { const m = osc(f * (R.rapport ?? 2)), e = gain(); e.gain.setValueAtTime(1, t); e.gain.setTargetAtTime(R.tient ?? .3, t, V.chuteF / 2); m.connect(e).connect(doseMetal); for (const { o } of premier) doseMetal.connect(o.frequency); }
 
-  function regler(V, vif = true) {
-    const ici = ctx.currentTime, mettre = vif ? (p, x) => p.setTargetAtTime(x, ici, .012) : (p, x) => { p.value = x; }, bas = Math.min(17500, V.coupure * suivi), bande = V.filtre === 'bandpass';
+  function regler(V, vif = true, quand = ctx.currentTime) {
+    const ici = quand, mettre = vif ? (p, x) => p.setTargetAtTime(x, ici, .012) : (p, x) => { p.value = x; }, bas = Math.min(17500, V.coupure * suivi), bande = V.filtre === 'bandpass';
     for (const x of filtres) { x.type = V.filtre; mettre(x.frequency, bas); mettre(x.Q, bande ? .5 + V.resonance / 3 : V.resonance / filtres.length); } mettre(ouvrir.gain, Math.min(17500 - bas, V.ouvre * (.35 + .65 * v) * suivi));
     for (const { o, place, x } of premier) { allumer(o, V.forme1); mettre(o.detune, (R.fin1 ?? 0) + x * V.desaccord); if (place) mettre(place.pan, x * V.largeur); } for (const { o, x } of second) { allumer(o, V.forme2); mettre(o.detune, V.accord * 100 + (R.fin2 ?? 0) + x * (R.voix2?.[0] ?? 0)); }
     mettre(dose2.gain, V.niveau2 * MONTANT / (R.voix2 ? Math.SQRT2 : 1)); mettre(doseSub.gain, V.sub * MONTANT); mettre(doseSouffle.gain, V.souffle ** 2 * .6); mettre(doseMetal.gain, V.metal ** 2 * 6 * f * (R.rapport ?? 2)); mettre(doser.vib.gain, V.vibrato);

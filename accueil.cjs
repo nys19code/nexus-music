@@ -9,7 +9,7 @@ const fini = (v, d, a, b) => (Number.isFinite(v) ? Math.min(b, Math.max(a, v)) :
 /** Ce que l'accueil montre d'un projet sans l'ouvrir : tempo, durée et dessin de la playlist. */
 function resumer(p) {
   if (!objet(p) || !Array.isArray(p.canaux) || !Array.isArray(p.motifs)) return null; const tempo = fini(p.tempo, 120, 40, 260), rangs = new Map((Array.isArray(p.pistes) ? p.pistes : []).map((x, i) => [x?.id, i])), couleurs = new Map(p.motifs.map((m) => [m?.id, m?.couleur]));
-  const clips = (Array.isArray(p.clips) ? p.clips : []).filter((c) => objet(c) && rangs.has(c.piste) && Number.isFinite(c.t) && Number.isFinite(c.d)).map((c) => [rangs.get(c.piste), Math.max(0, Math.round(c.t)), Math.max(1, Math.round(c.d)), c.motif ? couleurs.get(c.motif) : c.couleur]).map((c) => (teinte(c[3]) ? c : [...c.slice(0, 3), '#8A8A91']));
+  const clips = (Array.isArray(p.clips) ? p.clips : []).filter((c) => objet(c) && !c.auto && rangs.has(c.piste) && Number.isFinite(c.t) && Number.isFinite(c.d)).map((c) => [rangs.get(c.piste), Math.max(0, Math.round(c.t)), Math.max(1, Math.round(c.d)), c.motif ? couleurs.get(c.motif) : c.couleur]).map((c) => (teinte(c[3]) ? c : [...c.slice(0, 3), '#8A8A91']));
   const fin = clips.reduce((a, c) => Math.max(a, c[1] + c[2]), 0); return { tempo, fin, duree: Math.round(Math.ceil(fin / MESURE) * MESURE / TICKS * 60 / tempo), clips: clips.slice(0, 140), couleurs: [...new Set(p.motifs.map((m) => m?.couleur).filter(teinte))].slice(0, 4) };
 }
 

@@ -1,12 +1,13 @@
 // Fait tourner un effet VST3 dans un programme à part : s'il plante, Nexus Music reste ouvert.
 // Dialogue par l'entrée et la sortie standard : [taille u32][type u8][contenu].
-//   reçoit  A bloc de son · E montrer la fenêtre · H la cacher · S demander les réglages · R remettre des réglages
-//   envoie  O prêt (JSON) · A son traité · S réglages · L nouvelle latence · D un réglage a changé · F fenêtre fermée · X erreur
+//   reçoit  A bloc de son, et les réglages automatisés pendant ce bloc · E montrer la fenêtre · H la cacher · S demander les réglages · R remettre des réglages · N demander la liste des boutons
+//   envoie  O prêt (JSON) · A son traité · S réglages · L nouvelle latence · D un réglage a changé · T un bouton tourné à la main · M « créer une automation » choisi au clic droit · N liste des boutons · F fenêtre fermée · X erreur
 #define NOMINMAX
 #include <windows.h>
 #include <avrt.h>
 #include <dwmapi.h>
 #include <io.h>
+#include <uiautomation.h>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -22,6 +23,7 @@
 #pragma comment(lib, "ole32")
 #pragma comment(lib, "avrt")
 #pragma comment(lib, "dwmapi")
+#pragma comment(lib, "oleaut32")
 using namespace vst;
 using Octets = std::vector<uint8_t>;
 
@@ -87,14 +89,47 @@ struct Changements : Objet<IParameterChanges> {
 };
 
 /* ---------- l'effet ---------- */
-enum { MSG_MONTRER = WM_APP + 1, MSG_CACHER, MSG_LIRE, MSG_REMETTRE, MSG_RELANCER, MSG_FIN };
+enum { MSG_MONTRER = WM_APP + 1, MSG_CACHER, MSG_LIRE, MSG_REMETTRE, MSG_RELANCER, MSG_FIN, MSG_LISTE, MSG_TROUVE, MSG_ESSAI };
 static IComponent* composant; static IAudioProcessor* processeur; static IEditController* controleur; static IPlugView* vue; static HWND fenetre, contenu; static std::wstring titre; static DWORD parent;
-static std::mutex verrouSon, verrouReglages; static std::map<ParamID, ParamValue> versEffet, versVue; static std::atomic<bool> change{ false }; static bool cache = false, redimensionne = false, horsLigne = false; // hors ligne : le son est calculé pour un export, sans se presser
+static std::mutex verrouSon, verrouReglages; static std::map<ParamID, ParamValue> versEffet, versVue, versPage; static std::atomic<bool> change{ false }; static bool cache = false, redimensionne = false, horsLigne = false; // hors ligne : le son est calculé pour un export, sans se presser
 static double debit; static int32_t blocMax; static int entreesCanaux = 0, sortiesCanaux = 0; static uint32_t latence = 0;
 
-struct Ecouteur : Objet<IComponentHandler, IComponentHandler2> {
-  tresult __stdcall beginEdit(ParamID) override { return kResultOk; } tresult __stdcall endEdit(ParamID) override { return kResultOk; }
-  tresult __stdcall performEdit(ParamID id, ParamValue v) override { { std::lock_guard g(verrouReglages); versEffet[id] = v; } change = true; return kResultOk; }
+/* ---------- les boutons de l'effet ---------- */
+static std::wstring etiquette = L"{nom}", refus; static std::atomic<bool> visible{ false }; static std::atomic<bool> sonde{ false }; static std::vector<ParamID> annonces; static std::map<ParamID, ParamValue> avantSonde, deplaces; // pendant la recherche : ce que l'effet annonce, et ce qu'il change en passant
+static ParameterInfo infoDe(ParamID id) { ParameterInfo r{}; if (controleur) for (int32_t i = 0, n = controleur->getParameterCount(); i < n; i++) { ParameterInfo x{}; if (controleur->getParameterInfo(i, x) == kResultOk && x.id == id) return x; } r.id = id; return r; }
+static bool automatisable(const ParameterInfo& x) { return (x.flags & ParameterInfo::kCanAutomate) && !(x.flags & (ParameterInfo::kIsReadOnly | ParameterInfo::kIsHidden)); }
+static std::string jsonDe(const ParameterInfo& x, double v) { char n[40]; snprintf(n, sizeof n, "%.9g", v); return "{\"id\":" + std::to_string(x.id) + ",\"nom\":" + json(utf8((const wchar_t*)x.title)) + ",\"v\":" + n + "}"; }
+static void listerBoutons() { std::string l = "["; if (controleur) for (int32_t i = 0, n = controleur->getParameterCount(), k = 0; i < n && k < 500; i++) { ParameterInfo x{}; if (controleur->getParameterInfo(i, x) != kResultOk || !automatisable(x)) continue; if (k++) l += ","; l += jsonDe(x, controleur->getParamNormalized(x.id)); } envoyer('N', l + "]"); }
+static void demanderAutomation(ParamID id) { envoyer('M', jsonDe(infoDe(id), controleur->getParamNormalized(id))); }
+
+/** Le menu du clic droit : « Créer une automation », puis les lignes que le plugin y ajoute lui-même. */
+struct MenuBouton : Objet<IContextMenu> {
+  struct Ligne { IContextMenuItem x; IContextMenuTarget* c; }; std::vector<Ligne> l; bool aBouton = false; ParamID id = 0;
+  ~MenuBouton() { for (auto& y : l) if (y.c) y.c->release(); }
+  int32_t __stdcall getItemCount() override { return (int32_t)l.size(); }
+  tresult __stdcall getItem(int32_t i, IContextMenuItem& x, IContextMenuTarget** c) override { if (i < 0 || i >= (int32_t)l.size()) return kInvalidArgument; x = l[i].x; if (c) { *c = l[i].c; if (*c) (*c)->addRef(); } return kResultOk; }
+  tresult __stdcall addItem(const IContextMenuItem& x, IContextMenuTarget* c) override { if (c) c->addRef(); l.push_back({ x, c }); return kResultOk; }
+  tresult __stdcall removeItem(const IContextMenuItem& x, IContextMenuTarget* c) override { for (auto i = l.begin(); i != l.end(); ++i) if (i->x.tag == x.tag && i->c == c) { if (c) c->release(); l.erase(i); return kResultOk; } return kResultFalse; }
+  tresult __stdcall popup(int32_t x, int32_t y) override { if (!contenu) return kResultFalse; POINT p{ x, y }; ClientToScreen(contenu, &p); ouvrir(p); return kResultOk; }
+  void ouvrir(POINT p) {
+    if (cache) { if (aBouton) demanderAutomation(id); return; } // essais : personne pour cliquer
+    addRef(); auto h = CreatePopupMenu(); std::vector<HMENU> pile{ h }; std::vector<std::wstring> noms{ L"" };
+    if (aBouton) { std::wstring s = etiquette, n = (const wchar_t*)infoDe(id).title; for (size_t i = 0; (i = n.find(L'&', i)) != std::wstring::npos; i += 2) n.insert(i, 1, L'&'); if (auto i = s.find(L"{nom}"); i != std::wstring::npos) s.replace(i, 5, n); AppendMenuW(h, MF_STRING, 1, s.c_str()); if (!l.empty()) AppendMenuW(h, MF_SEPARATOR, 0, nullptr); }
+    for (size_t i = 0; i < l.size(); i++) {
+      auto& y = l[i].x; auto nom = (const wchar_t*)y.name;
+      if ((y.flags & IContextMenuItem::kIsGroupStart) == IContextMenuItem::kIsGroupStart) { pile.push_back(CreatePopupMenu()); noms.push_back(nom); }
+      else if ((y.flags & IContextMenuItem::kIsGroupEnd) == IContextMenuItem::kIsGroupEnd) { if (pile.size() > 1) { auto s = pile.back(); pile.pop_back(); AppendMenuW(pile.back(), MF_POPUP, (UINT_PTR)s, noms.back().c_str()); noms.pop_back(); } }
+      else if (y.flags & IContextMenuItem::kIsSeparator) AppendMenuW(pile.back(), MF_SEPARATOR, 0, nullptr); else AppendMenuW(pile.back(), MF_STRING | (y.flags & IContextMenuItem::kIsDisabled ? MF_GRAYED : 0) | (y.flags & IContextMenuItem::kIsChecked ? MF_CHECKED : 0), 10 + i, nom);
+    }
+    while (pile.size() > 1) { auto s = pile.back(); pile.pop_back(); AppendMenuW(pile.back(), MF_POPUP, (UINT_PTR)s, noms.back().c_str()); noms.pop_back(); }
+    int r = TrackPopupMenuEx(h, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, p.x, p.y, fenetre, nullptr); DestroyMenu(h); if (r == 1) demanderAutomation(id); else if (r >= 10 && r - 10 < (int)l.size() && l[r - 10].c) l[r - 10].c->executeMenuItem(l[r - 10].x.tag); release();
+  }
+};
+
+struct Ecouteur : Objet<IComponentHandler, IComponentHandler2, IComponentHandler3> {
+  IContextMenu* __stdcall createContextMenu(IPlugView*, const ParamID* id) override { auto m = new MenuBouton; if (id && automatisable(infoDe(*id))) { m->aBouton = true; m->id = *id; } return m; }
+  tresult __stdcall beginEdit(ParamID id) override { if (sonde) annonces.push_back(id); return kResultOk; } tresult __stdcall endEdit(ParamID) override { return kResultOk; }
+  tresult __stdcall performEdit(ParamID id, ParamValue v) override { { std::lock_guard g(verrouReglages); versEffet[id] = v; if (!sonde) versPage[id] = v; } if (sonde) { annonces.push_back(id); deplaces[id] = v; } else change = true; return kResultOk; }
   tresult __stdcall restartComponent(int32_t d) override { if (d & (1 << 0 | 1 << 1 | 1 << 3)) PostMessageW(courrier, MSG_RELANCER, 0, 0); change = true; return kResultOk; }
   tresult __stdcall setDirty(TBool d) override { if (d) change = true; return kResultOk; } tresult __stdcall requestOpenEditor(FIDString) override { PostMessageW(courrier, MSG_MONTRER, 0, 0); return kResultOk; }
   tresult __stdcall startGroupEdit() override { return kResultOk; } tresult __stdcall finishGroupEdit() override { return kResultOk; }
@@ -140,7 +175,8 @@ static DWORD WINAPI filSon(void*) {
       if (taille < 1 + sizeof(EnTete) || taille < 1 + sizeof(EnTete) + (size_t)((const EnTete*)c)->n * 8) continue; // bloc incomplet
       EnTete h; memcpy(&h, c, sizeof h); int n = std::min<int>((int)h.n, blocMax); auto son = (const float*)(c + sizeof h);
       for (auto& x : e) std::fill(x.begin(), x.end(), 0.f); if (entreesCanaux == 1) for (int i = 0; i < n; i++) e[0][i] = (son[i] + son[h.n + i]) * .5f; else { memcpy(e[0].data(), son, n * 4); memcpy(e[1].data(), son + h.n, n * 4); }
-      entrants->vider(); sortants->vider(); { std::lock_guard g(verrouReglages); for (auto [id, v] : versEffet) { int32_t i, j; entrants->addParameterData(id, i)->addPoint(0, v, j); } versEffet.clear(); }
+      entrants->vider(); sortants->vider(); { std::lock_guard g(verrouReglages); for (auto [id, v] : versEffet) { int32_t i, j; entrants->addParameterData(id, i)->addPoint(0, v, j); } versEffet.clear();
+        struct Point { uint32_t id, ou; double v; }; auto suite = c + sizeof h + (size_t)h.n * 8; for (size_t k = (taille - 1 - sizeof h - (size_t)h.n * 8) / sizeof(Point); k--; suite += sizeof(Point)) { Point y; memcpy(&y, suite, sizeof y); int32_t i, j; entrants->addParameterData(y.id, i)->addPoint(std::min<int32_t>((int32_t)y.ou, n - 1), y.v, j); versVue[y.id] = y.v; } }
       ProcessContext x{}; x.state = ProcessContext::kProjectTimeMusicValid | ProcessContext::kTempoValid | ProcessContext::kTimeSigValid | ProcessContext::kBarPositionValid | ProcessContext::kContTimeValid | (h.lecture ? ProcessContext::kPlaying : 0);
       x.sampleRate = debit; x.projectTimeMusic = h.temps; x.projectTimeSamples = (int64_t)(h.temps * 60 / h.tempo * debit); x.continousTimeSamples = ecoule; x.tempo = h.tempo; x.timeSigNumerator = x.timeSigDenominator = 4; x.barPositionMusic = floor(h.temps / 4) * 4; ecoule += n;
       std::vector<AudioBusBuffers> be(composant->getBusCount(0, 0)), bs(composant->getBusCount(0, 1)); be[0].numChannels = entreesCanaux; be[0].canaux = pe.data(); bs[0].numChannels = sortiesCanaux; bs[0].canaux = ps.data();
@@ -149,7 +185,7 @@ static DWORD WINAPI filSon(void*) {
       if (r != kResultOk) { memcpy(rendu.data(), son, n * 4); memcpy(rendu.data() + n, son + h.n, n * 4); } else { memcpy(rendu.data(), s[0].data(), n * 4); memcpy(rendu.data() + n, s[sortiesCanaux > 1 ? 1 : 0].data(), n * 4); }
       envoyer('A', rendu.data(), n * 8);
       if (sortants->nb) { std::lock_guard g(verrouReglages); for (int i = 0; i < sortants->nb; i++) if (!sortants->files[i]->pts.empty()) versVue[sortants->files[i]->id] = sortants->files[i]->pts.back().second; }
-    } else { auto copie = new Octets(c, c + taille - 1); if (!PostMessageW(courrier, type == 'E' ? MSG_MONTRER : type == 'H' ? MSG_CACHER : type == 'S' ? MSG_LIRE : type == 'R' ? MSG_REMETTRE : WM_NULL, 0, (LPARAM)copie)) delete copie; }
+    } else { auto copie = new Octets(c, c + taille - 1); if (!PostMessageW(courrier, type == 'E' ? MSG_MONTRER : type == 'H' ? MSG_CACHER : type == 'S' ? MSG_LIRE : type == 'R' ? MSG_REMETTRE : type == 'N' ? MSG_LISTE : type == 'C' && cache ? MSG_ESSAI : WM_NULL, 0, (LPARAM)copie)) delete copie; }
   }
   // Nexus Music est fermé, ou n'a plus besoin de l'effet. Certains effets ne savent pas s'arrêter seuls : on n'attend pas plus d'une seconde et demie.
   PostMessageW(courrier, MSG_FIN, 0, 0); Sleep(1500); TerminateProcess(GetCurrentProcess(), 0); return 0;
@@ -179,6 +215,41 @@ static void montrer() {
   if (vue && vue->getSize(&r) == kResultOk && (r.right - r.left != c.right || r.bottom - r.top != c.bottom) && r.right - r.left > 40) cadre->resizeView(vue, &r);
   ShowWindow(fenetre, cache ? SW_SHOWNOACTIVATE : SW_SHOWNORMAL); if (!cache) SetForegroundWindow(fenetre); envoyer('V', std::to_string((uintptr_t)fenetre));
 }
+/* ---------- le clic droit sur un bouton de l'effet ---------- */
+struct Clic { HWND h; POINT p; }; static Clic clic{}; static bool cherche = false;
+/** Beaucoup de plugins ne disent pas quel bouton est sous la souris. On passe par l'accessibilité de Windows : lui redonner sa propre valeur (ou basculer un interrupteur, puis le remettre) ne change rien, mais l'effet annonce alors son numéro. */
+static DWORD WINAPI chercherBouton(void*) {
+  CoInitializeEx(nullptr, COINIT_MULTITHREADED); IUIAutomation* ui = nullptr; IUIAutomationElement *racine = nullptr, *mieux = nullptr; IUIAutomationCondition *cond = nullptr, *c1 = nullptr, *c2 = nullptr; IUIAutomationElementArray* l = nullptr;
+  if (SUCCEEDED(CoCreateInstance(__uuidof(CUIAutomation), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&ui))) && SUCCEEDED(ui->ElementFromHandle(clic.h, &racine)) && racine) {
+    VARIANT oui; oui.vt = VT_BOOL; oui.boolVal = VARIANT_TRUE; ui->CreatePropertyCondition(UIA_IsRangeValuePatternAvailablePropertyId, oui, &c1); ui->CreatePropertyCondition(UIA_IsTogglePatternAvailablePropertyId, oui, &c2); if (c1 && c2) ui->CreateOrCondition(c1, c2, &cond); if (cond) racine->FindAll(TreeScope_Subtree, cond, &l); int n = 0; if (l) l->get_Length(&n); double aire = 1e18;
+    for (int i = 0; i < n; i++) { IUIAutomationElement* e = nullptr; if (FAILED(l->GetElement(i, &e)) || !e) continue; CONTROLTYPEID genre = 0; e->get_CurrentControlType(&genre); RECT r{}; if (genre != UIA_RadioButtonControlTypeId) e->get_CurrentBoundingRectangle(&r); double a = double(r.right - r.left) * (r.bottom - r.top); if (PtInRect(&r, clic.p) && a < aire) { aire = a; if (mieux) mieux->Release(); mieux = e; } else e->Release(); }
+    visible = mieux != nullptr; IUIAutomationRangeValuePattern* v = nullptr; if (mieux && SUCCEEDED(mieux->GetCurrentPatternAs(UIA_RangeValuePatternId, IID_PPV_ARGS(&v))) && v) { double x = 0; if (SUCCEEDED(v->get_CurrentValue(&x))) { sonde = true; v->SetValue(x); Sleep(15); sonde = false; } v->Release(); }
+    else if (IUIAutomationTogglePattern* b = nullptr; mieux && SUCCEEDED(mieux->GetCurrentPatternAs(UIA_TogglePatternId, IID_PPV_ARGS(&b))) && b) { sonde = true; b->Toggle(); b->Toggle(); Sleep(15); sonde = false; b->Release(); }
+  }
+  if (mieux) mieux->Release(); if (l) l->Release(); for (auto c : { cond, c1, c2 }) if (c) c->Release(); if (racine) racine->Release(); if (ui) ui->Release(); CoUninitialize(); PostMessageW(courrier, MSG_TROUVE, 0, 0); return 0;
+}
+static void menuDe(ParamID id) { auto m = new MenuBouton; m->aBouton = true; m->id = id; m->ouvrir(clic.p); m->release(); }
+/** Vrai si le clic droit est pour nous ; sinon le plugin le reçoit comme d'habitude. */
+static bool clicDroit(const MSG& m) {
+  if (!vue || !contenu || !controleur || !(m.hwnd == contenu || IsChild(contenu, m.hwnd))) return false; if (m.message != WM_RBUTTONDOWN) return cherche; if (cherche) return true; if (GetKeyState(VK_SHIFT) < 0 || GetKeyState(VK_CONTROL) < 0) return false; // avec Maj ou Ctrl, le menu du plugin lui-même
+  clic = { m.hwnd, { (short)LOWORD(m.lParam), (short)HIWORD(m.lParam) } }; ClientToScreen(m.hwnd, &clic.p); IParameterFinder* f = nullptr;
+  if (vue->queryInterface(IParameterFinder::iid.o, (void**)&f) == kResultOk && f) { POINT q = clic.p; ScreenToClient(contenu, &q); ParamID id; auto r = f->findParameter(q.x, q.y, id); f->release(); if (r == kResultOk && automatisable(infoDe(id))) { cherche = true; PostMessageW(courrier, MSG_TROUVE, 1, (LPARAM)id); return true; } }
+  visible = false; annonces.clear(); deplaces.clear(); avantSonde.clear(); for (int32_t i = 0, n = controleur->getParameterCount(); i < n; i++) { ParameterInfo x{}; if (controleur->getParameterInfo(i, x) == kResultOk && (x.flags & ParameterInfo::kCanAutomate)) avantSonde[x.id] = controleur->getParamNormalized(x.id); }
+  cherche = true; if (auto t = CreateThread(nullptr, 0, chercherBouton, nullptr, 0, nullptr)) CloseHandle(t); else cherche = false; return cherche;
+}
+static void boutonTrouve(bool sur, ParamID id) {
+  if (!sur) {
+    auto bouge = [](ParamID x) { auto d = deplaces.find(x), a = avantSonde.find(x); return d != deplaces.end() && a != avantSonde.end() && fabs(d->second - a->second) > 1e-6; };
+    for (int tour = 0; tour < 2 && !sur; tour++) for (auto x : annonces) if ((tour || !bouge(x)) && automatisable(infoDe(x))) { id = x; sur = true; break; } // toucher un bouton peut en changer un autre : on préfère celui qui n'a pas bougé
+    for (auto [x, v] : deplaces) if (bouge(x)) { controleur->setParamNormalized(x, avantSonde[x]); std::lock_guard g(verrouReglages); versEffet[x] = avantSonde[x]; }
+  }
+  cherche = false; if (!vue || !IsWindow(clic.h)) return; if (sur) return menuDe(id);
+  if (visible && !refus.empty() && !cache) { auto h = CreatePopupMenu(); AppendMenuW(h, MF_STRING | MF_GRAYED, 1, refus.c_str()); TrackPopupMenuEx(h, TPM_RIGHTBUTTON, clic.p.x, clic.p.y, fenetre, nullptr); DestroyMenu(h); return; } // un bouton que le plugin garde pour lui
+  POINT q = clic.p; ScreenToClient(clic.h, &q); auto l = MAKELPARAM(q.x, q.y); SendMessageW(clic.h, WM_RBUTTONDOWN, MK_RBUTTON, l); SendMessageW(clic.h, WM_RBUTTONUP, 0, l); // rien d'automatisable ici : c'est au plugin de répondre
+}
+/** Ce que la main a tourné dans la fenêtre, pour que Nexus Music le sache. */
+static void direTouches() { std::map<ParamID, ParamValue> v; { std::lock_guard g(verrouReglages); v.swap(versPage); } if (v.empty()) return; std::string l = "["; for (auto [id, x] : v) { auto y = infoDe(id); if (!automatisable(y)) continue; if (l.size() > 1) l += ","; l += jsonDe(y, x); } if (l.size() > 1) envoyer('T', l + "]"); }
+
 /** La fenêtre reste au-dessus de Nexus Music, mais pas au-dessus des autres programmes. */
 static void suivreFenetre() {
   if (!fenetre || cache) return; if (mere) { bool reduite = IsIconic(mere), vue = IsWindowVisible(fenetre); if (reduite == vue) ShowWindow(fenetre, reduite ? SW_HIDE : SW_SHOWNA); if (reduite) return; } HWND a = GetForegroundWindow(); DWORD pid = 0; if (a) GetWindowThreadProcessId(a, &pid); bool haut = pid == parent || pid == GetCurrentProcessId(), est = GetWindowLongW(fenetre, GWL_EXSTYLE) & WS_EX_TOPMOST;
@@ -205,10 +276,13 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case MSG_CACHER: fermerVue(); delete o; return 0;
     case MSG_LIRE: lireReglages(); delete o; return 0;
     case MSG_REMETTRE: if (o) remettreReglages(*o); delete o; return 0;
+    case MSG_LISTE: listerBoutons(); delete o; return 0;
+    case MSG_TROUVE: boutonTrouve(w == 1, (ParamID)l); return 0;
+    case MSG_ESSAI: { int32_t q[2]; if (o && o->size() == 8 && contenu) { memcpy(q, o->data(), 8); POINT p{ q[0], q[1] }; HWND c = GetWindow(contenu, GW_CHILD); if (c) { ClientToScreen(contenu, &p); ScreenToClient(c, &p); PostMessageW(c, WM_RBUTTONDOWN, MK_RBUTTON, MAKELPARAM(p.x, p.y)); PostMessageW(c, WM_RBUTTONUP, 0, MAKELPARAM(p.x, p.y)); } } delete o; return 0; } // essais : un clic droit dans la fenêtre cachée
     case MSG_RELANCER: { std::lock_guard g(verrouSon); uint32_t avant = latence; activer(false); activer(true); if (latence != avant) { uint32_t v = latence; envoyer('L', &v, 4); } } return 0;
     case MSG_FIN: { fermerVue(); { std::lock_guard g(verrouSon); activer(false); } TerminateProcess(GetCurrentProcess(), 0); }
     case WM_TIMER: {
-      suivreFenetre(); static int tour = 0; if (++tour % 8 == 0 && change.exchange(false)) envoyer('D'); std::map<ParamID, ParamValue> v; { std::lock_guard g(verrouReglages); v.swap(versVue); } if (controleur) for (auto [id, x] : v) controleur->setParamNormalized(id, x); return 0; }
+      suivreFenetre(); direTouches(); static int tour = 0; if (++tour % 8 == 0 && change.exchange(false)) envoyer('D'); std::map<ParamID, ParamValue> v; { std::lock_guard g(verrouReglages); v.swap(versVue); } if (controleur) for (auto [id, x] : v) controleur->setParamNormalized(id, x); return 0; }
     case WM_CLOSE: if (h == fenetre) { fermerVue(); return 0; } break;
     case WM_SIZING: if (h == fenetre && vue) { auto r = (RECT*)l; RECT c{}, f{}; GetClientRect(h, &c); GetWindowRect(h, &f); int bl = f.right - f.left - c.right, bh = f.bottom - f.top - c.bottom; ViewRect v{ 0, 0, r->right - r->left - bl, r->bottom - r->top - bh }; if (vue->checkSizeConstraint(&v) == kResultOk) { if (w == WMSZ_LEFT || w == WMSZ_TOPLEFT || w == WMSZ_BOTTOMLEFT) r->left = r->right - (v.right - v.left) - bl; else r->right = r->left + v.right - v.left + bl; if (w == WMSZ_TOP || w == WMSZ_TOPLEFT || w == WMSZ_TOPRIGHT) r->top = r->bottom - (v.bottom - v.top) - bh; else r->bottom = r->top + v.bottom - v.top + bh; } return TRUE; } break;
     case WM_SIZE: if (h == fenetre && contenu && vue && !redimensionne) { RECT c; GetClientRect(h, &c); SetWindowPos(contenu, nullptr, 0, 0, c.right, c.bottom, SWP_NOZORDER | SWP_NOACTIVATE); ViewRect v{ 0, 0, c.right, c.bottom }; vue->onSize(&v); return 0; } break;
@@ -223,9 +297,11 @@ int wmain(int nb, wchar_t** a) {
   DuplicateHandle(GetCurrentProcess(), GetStdHandle(STD_INPUT_HANDLE), GetCurrentProcess(), &entree, 0, FALSE, DUPLICATE_SAME_ACCESS); DuplicateHandle(GetCurrentProcess(), GetStdHandle(STD_OUTPUT_HANDLE), GetCurrentProcess(), &sortie, 0, FALSE, DUPLICATE_SAME_ACCESS);
   FILE* x; freopen_s(&x, "NUL", "r", stdin); freopen_s(&x, "NUL", "w", stdout); HANDLE nul = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr); SetStdHandle(STD_OUTPUT_HANDLE, nul);
   SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX); SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); if (FAILED(OleInitialize(nullptr))) return 1;
-  debit = _wtof(a[2]); blocMax = _wtoi(a[3]); parent = (DWORD)_wtoi(a[4]); titre = a[5]; if (nb > 6) mere = (HWND)(uintptr_t)_wcstoui64(a[6], nullptr, 10); horsLigne = nb > 7 && !wcscmp(a[7], L"export"); cache = GetEnvironmentVariableW(L"NEXUS_MUSIC_ESSAI", nullptr, 0) > 0; if (debit < 8000 || debit > 768000 || blocMax < 16 || blocMax > 8192) return 1; filPrincipal = GetCurrentThreadId();
+  debit = _wtof(a[2]); blocMax = _wtoi(a[3]); parent = (DWORD)_wtoi(a[4]); titre = a[5]; if (nb > 6) mere = (HWND)(uintptr_t)_wcstoui64(a[6], nullptr, 10); horsLigne = nb > 7 && !wcscmp(a[7], L"export"); if (nb > 8) { etiquette = a[8]; if (auto i = etiquette.find(L'|'); i != std::wstring::npos) { refus = etiquette.substr(i + 1); etiquette.resize(i); } } cache = GetEnvironmentVariableW(L"NEXUS_MUSIC_ESSAI", nullptr, 0) > 0; if (debit < 8000 || debit > 768000 || blocMax < 16 || blocMax > 8192) return 1; filPrincipal = GetCurrentThreadId();
   WNDCLASSW c{}; c.lpfnWndProc = proc; c.hInstance = GetModuleHandleW(nullptr); c.hCursor = LoadCursorW(nullptr, IDC_ARROW); c.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH); for (auto n : { L"NexusVst", L"NexusVue", L"NexusCourrier" }) { c.lpszClassName = n; RegisterClassW(&c); }
   courrier = CreateWindowExW(0, L"NexusCourrier", L"", WS_POPUP, 0, 0, 0, 0, HWND_MESSAGE, nullptr, c.hInstance, nullptr);
   ouvrirEffet(a[1]); SetTimer(courrier, 1, 40, nullptr); CloseHandle(CreateThread(nullptr, 0, filSon, nullptr, 0, nullptr));
-  MSG m; while (GetMessageW(&m, nullptr, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); } return 0;
+  // menus sombres, comme la barre de titre (Windows 10 1903 et après)
+  if (auto ux = LoadLibraryW(L"uxtheme.dll")) { if (auto f = (int(WINAPI*)(int))GetProcAddress(ux, MAKEINTRESOURCEA(135))) f(2); if (auto f = (void(WINAPI*)())GetProcAddress(ux, MAKEINTRESOURCEA(136))) f(); }
+  MSG m; while (GetMessageW(&m, nullptr, 0, 0) > 0) { if ((m.message == WM_RBUTTONDOWN || m.message == WM_RBUTTONUP || m.message == WM_RBUTTONDBLCLK) && clicDroit(m)) continue; TranslateMessage(&m); DispatchMessageW(&m); } return 0;
 }

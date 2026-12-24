@@ -37,7 +37,7 @@ function construire() {
 function rangee(c, n) {
   const r = creer('div', { class: `rangee${c.id === etat.canal ? ' choisi' : ''}`, 'data-canal': c.id, style: `--c:${c.couleur}` });
   const petit = (lettre, champ, aide) => creer('button', { class: `ms ${champ}`, 'aria-pressed': c[champ], 'aria-label': t('{nom} : {valeur}', { nom: t(aide), valeur: c.nom }), 'data-aide': aide, onclick: () => { c[champ] = !c[champ]; moteur.synchroniser(); valider('melange'); } }, lettre);
-  const regler = (nom, champ, min, max, depart, texte) => rotatif({ nom, min, max, depart, texte, lire: () => c[champ], ecrire: (v) => { c[champ] = v; moteur.synchroniser(); }, finir: () => valider('melange') });
+  const regler = (nom, champ, min, max, depart, texte) => rotatif({ cible: () => `canal:${c.id}:${champ}`, nom, min, max, depart, texte, lire: () => c[champ], ecrire: (v) => { c[champ] = v; moteur.synchroniser(); }, finir: () => valider('melange') });
   const texte = creer('span', {}, c.nom);
   const pas = creer('div', { class: 'pas' }); for (let i = 0; i < n; i++) pas.append(creer('button', { 'data-pas': i, tabindex: -1, 'aria-label': t('{nom}, pas {n}', { nom: c.nom, n: i + 1 }), class: Math.floor(i / 4) % 2 ? 'pair' : null }));
   pas.append(creer('canvas', { hidden: true }));

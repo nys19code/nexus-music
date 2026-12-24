@@ -1,7 +1,8 @@
 // Moteur audio : programme les notes un peu en avance sur l'horloge du son, pour un rythme exact même si l'écran est occupé.
 import { etat, echantillons, motifParId, motifActif, longueur, finMorceau, vitesse, reglage, PAS, TEMPS, MESURE, RACINE } from './modele.js';
 import { sonParId, tamponDe, sonTenu } from './sons.js';
-import { jouerSynthe, valeurs } from './synthe.js';
+import { estSynthe, jouerSynthe, valeurs } from './synthe.js';
+import { actives, canalA, jouee, maitreA, pisteA, RIEN } from './automation.js';
 
 const AVANCE = .14;
 export const gainDe = (v) => v * v * 1.25; // course de volume plus naturelle à l'oreille
@@ -26,6 +27,7 @@ function chorus(ctx) {
 export class Moteur {
   constructor(ctx) {
     this.voix = new Set(); this.ancres = []; this.enLecture = false; this.metronome = false;
+    this.auto = RIEN; this.cleAuto = ''; this.derniers = new Map(); this.bases = new Map(); // automations en cours, et leur dernière valeur donnée
     this.position = { motif: 0, morceau: 0 }; this.quandFini = null; this.quandHorloge = null; this.effetsDe = () => []; this.mesurer = false; this.installer(ctx);
   }
   /** Construit le chemin du son : canaux et clips audio → piste et ses effets → volume général → limiteur → sortie. Hors de la playlist, les canaux vont droit au volume général. */
@@ -45,23 +47,24 @@ export class Moteur {
 
   /** Applique volumes, positions, muets et solos des canaux. */
   synchroniser() {
-    const p = etat.projet, t = this.ctx.currentTime, solo = p.canaux.some((c) => c.solo);
-    this.maitre.gain.setTargetAtTime(gainDe(p.maitre), t, .012);
+    const p = etat.projet, t = this.ctx.currentTime, solo = p.canaux.some((c) => c.solo), A = this.auto = this.enLecture && this.mode === 'morceau' ? actives() : RIEN, ici = A === RIEN ? 0 : this.tick();
+    this.maitre.gain.setTargetAtTime(gainDe(maitreA(A, p, ici)), t, .012);
     for (const c of p.canaux) {
-      let n = this.canaux.get(c.id); const g = c.muet || (solo && !c.solo) ? 0 : gainDe(c.volume); if (!n) this.canaux.set(c.id, n = { voies: new Map(), sonde: null }); n.g = g; n.p = c.pan; n.c = c;
-      for (const v of n.voies.values()) { this.habiller(v, c); v.gain.gain.setTargetAtTime(g, t, .012); v.pan.pan.setTargetAtTime(c.pan, t, .012); }
+      let n = this.canaux.get(c.id); if (!n) this.canaux.set(c.id, n = { voies: new Map(), sonde: null }); n.coupe = c.muet || (solo && !c.solo); n.c = c; this.reglerCanal(n, canalA(A, c, ici), t, .012);
     }
     for (const [id, n] of this.canaux) if (!p.canaux.some((c) => c.id === id)) { for (const v of n.voies.values()) { v.pan.disconnect(); v.choeur?.lent.stop(); } this.canaux.delete(id); }
-    for (const x of p.pistes) { const n = this.pistes.get(x.id); if (n) { n.audio.gain.setTargetAtTime(solo ? 0 : gainDe(x.volume), t, .012); n.pan.pan.setTargetAtTime(x.pan, t, .012); } }
+    for (const x of p.pistes) { const n = this.pistes.get(x.id); if (n) this.reglerPiste(n, pisteA(A, x, ici), t, .012); }
     for (const [id, n] of this.pistes) if (!p.pistes.some((x) => x.id === id)) { n.retard.disconnect(); this.pistes.delete(id); for (const c of this.canaux.values()) { c.voies.get(id)?.choeur?.lent.stop(); c.voies.delete(id); } }
     this.accorder();
   }
+  reglerCanal(n, c, t, tau) { for (const v of n.voies.values()) { this.habiller(v, c, t); v.gain.gain.setTargetAtTime(n.coupe ? 0 : gainDe(c.volume), t, tau); v.pan.pan.setTargetAtTime(c.pan, t, tau); } }
+  reglerPiste(n, x, t, tau) { n.audio.gain.setTargetAtTime(etat.projet.canaux.some((c) => c.solo) ? 0 : gainDe(x.volume), t, tau); n.pan.pan.setTargetAtTime(x.pan, t, tau); }
   /** Un bouton de synthé a tourné : les notes qui sonnent suivent tout de suite. */
-  accorder() { const vus = new Map(); for (const x of this.voix) if (x.regler && x.canal !== 'libre') { const c = this.canaux.get(x.canal)?.c; if (!c || c.son !== x.son) continue; if (!vus.has(c)) vus.set(c, valeurs(c)); x.regler(vus.get(c)); } }
+  accorder() { const vus = new Map(); for (const x of this.voix) if (x.regler && x.canal !== 'libre') { const c = this.canaux.get(x.canal)?.c; if (!c || c.son !== x.son) continue; if (!vus.has(c)) vus.set(c, valeurs(canalA(this.auto, c, this.tick()))); x.regler(vus.get(c)); } }
   /** Un canal a un départ par piste où il joue, pour que chaque piste garde ses propres effets. */
-  voie(id, piste) {
+  voie(id, piste, canal = null) {
     const n = this.canaux.get(id); if (!n) return null; let v = n.voies.get(piste ?? '');
-    if (!v) { v = { entree: this.ctx.createGain(), gain: this.ctx.createGain(), pan: this.ctx.createStereoPanner(), sortie: piste ? this.piste(piste).entree : this.maitre, filtres: '' }; v.gain.gain.value = n.g; v.pan.pan.value = n.p; v.entree.connect(v.gain).connect(v.pan).connect(v.sortie); this.habiller(v, n.c); if (n.sonde) v.pan.connect(n.sonde); if (n.ecran) v.gain.connect(n.ecran); n.voies.set(piste ?? '', v); }
+    if (!v) { const c = canal && canal !== n.c ? canal : canalA(this.auto, n.c, this.enLecture ? this.tick() : 0); v = { entree: this.ctx.createGain(), gain: this.ctx.createGain(), pan: this.ctx.createStereoPanner(), sortie: piste ? this.piste(piste).entree : this.maitre, filtres: '' }; v.gain.gain.value = n.coupe ? 0 : gainDe(c.volume); v.pan.pan.value = c.pan; v.entree.connect(v.gain).connect(v.pan).connect(v.sortie); this.habiller(v, c); if (n.sonde) v.pan.connect(n.sonde); if (n.ecran) v.gain.connect(n.ecran); n.voies.set(piste ?? '', v); }
     return v;
   }
   /** L'écoute d'un son qui n'est pas dans le projet, avec ses effets à lui. */
@@ -69,17 +72,18 @@ export class Moteur {
   /** De quoi dessiner l'onde d'un canal pendant qu'il joue. */
   ecran(id) { const n = this.canaux.get(id); if (!n) return null; if (!n.ecran) { n.ecran = this.ctx.createAnalyser(); n.ecran.fftSize = 2048; for (const v of n.voies.values()) v.gain.connect(n.ecran); } return n.ecran; }
   /** Brillance, réverbération et écho d'un instrument, saturation et chorus d'un synthé. Rien n'est ajouté tant que ses réglages sont à zéro. */
-  habiller(v, c) {
-    const ctx = this.ctx, t = ctx.currentTime, b = reglage(c, 'brillance'), sens = Math.sign(b), rev = reglage(c, 'reverb'), echo = reglage(c, 'echo'), sat = reglage(c, 'sature'), cho = reglage(c, 'choeur'), chaine = `${sens}/${!!sat}/${!!cho}`;
+  habiller(v, c, t = this.ctx.currentTime) {
+    const ctx = this.ctx, fixes = this.auto.canaux.get(c.id)?.fixes, sert = (n, x) => !!x || !!fixes?.has(n), b = reglage(c, 'brillance'), rev = reglage(c, 'reverb'), echo = reglage(c, 'echo'), sat = reglage(c, 'sature'), cho = reglage(c, 'choeur');
+    const sourd = sert('brillance', b < 0), clair = sert('brillance', b > 0), chaud = sert('sature', sat), large = sert('choeur', cho), chaine = [sourd, clair, chaud, large].join();
     if (chaine !== v.filtres) { // on ne rebranche que ce qui sert
-      v.entree.disconnect(); v.ton?.disconnect(); v.sat?.apres.disconnect(); v.choeur?.apres.disconnect(); v.ton = null; let x = v.entree;
-      if (sat) { v.sat ??= saturation(ctx); x.connect(v.sat.avant); x = v.sat.apres; } if (sens) { v.ton = ctx.createBiquadFilter(); v.ton.type = sens < 0 ? 'lowpass' : 'highshelf'; v.ton.Q.value = .6; v.ton.frequency.value = sens < 0 ? 18000 : 2600; x.connect(v.ton); x = v.ton; }
-      if (cho) { v.choeur ??= chorus(ctx); x.connect(v.choeur.avant); x = v.choeur.apres; } x.connect(v.gain); v.filtres = chaine;
+      v.entree.disconnect(); v.sourd?.disconnect(); v.clair?.disconnect(); v.sat?.apres.disconnect(); v.choeur?.apres.disconnect(); v.sourd = v.clair = null; let x = v.entree; const filtre = (type, f) => { const y = ctx.createBiquadFilter(); y.type = type; y.Q.value = .6; y.frequency.value = f; x.connect(y); return x = y; };
+      if (chaud) { v.sat ??= saturation(ctx); x.connect(v.sat.avant); x = v.sat.apres; } if (sourd) v.sourd = filtre('lowpass', 18000); if (clair) v.clair = filtre('highshelf', 2600);
+      if (large) { v.choeur ??= chorus(ctx); x.connect(v.choeur.avant); x = v.choeur.apres; } x.connect(v.gain); v.filtres = chaine;
     }
-    if (sat) { const pousse = .34 + sat * sat * 5.5; v.sat.avant.gain.setTargetAtTime(pousse, t, .02); v.sat.apres.gain.setTargetAtTime(.3 / Math.tanh(.9 * pousse), t, .02); } if (cho) v.choeur.dose.gain.setTargetAtTime(cho * .85, t, .02);
-    if (sens < 0) v.ton.frequency.setTargetAtTime(18000 * 2 ** (b * 6), t, .02); if (sens > 0) v.ton.gain.setTargetAtTime(b * 15, t, .02);
-    if (rev && !v.rev) { const k = ctx.createConvolver(), g = ctx.createGain(); k.buffer = salle(ctx); g.gain.value = 0; v.pan.connect(k).connect(g).connect(v.sortie); v.rev = g; } v.rev?.gain.setTargetAtTime(rev ** 1.4 * 1.1, t, .03);
-    if (echo && !v.echo) { const d = ctx.createDelay(2), r = ctx.createGain(), f = ctx.createBiquadFilter(), g = ctx.createGain(); r.gain.value = .42; f.type = 'lowpass'; f.frequency.value = 3800; g.gain.value = 0; v.pan.connect(d); d.connect(f).connect(r).connect(d); d.connect(g).connect(v.sortie); v.echo = { d, g }; }
+    if (chaud) { const pousse = .34 + sat * sat * 5.5; v.sat.avant.gain.setTargetAtTime(pousse, t, .02); v.sat.apres.gain.setTargetAtTime(.3 / Math.tanh(.9 * pousse), t, .02); } if (large) v.choeur.dose.gain.setTargetAtTime(cho * .85, t, .02);
+    v.sourd?.frequency.setTargetAtTime(18000 * 2 ** (Math.min(0, b) * 6), t, .02); v.clair?.gain.setTargetAtTime(Math.max(0, b) * 15, t, .02);
+    if (sert('reverb', rev) && !v.rev) { const k = ctx.createConvolver(), g = ctx.createGain(); k.buffer = salle(ctx); g.gain.value = 0; v.pan.connect(k).connect(g).connect(v.sortie); v.rev = g; } v.rev?.gain.setTargetAtTime(rev ** 1.4 * 1.1, t, .03);
+    if (sert('echo', echo) && !v.echo) { const d = ctx.createDelay(2), r = ctx.createGain(), f = ctx.createBiquadFilter(), g = ctx.createGain(); r.gain.value = .42; f.type = 'lowpass'; f.frequency.value = 3800; g.gain.value = 0; v.pan.connect(d); d.connect(f).connect(r).connect(d); d.connect(g).connect(v.sortie); v.echo = { d, g }; }
     if (v.echo) { v.echo.d.delayTime.setTargetAtTime(Math.min(1.9, 72 * 60 / (etat.projet.tempo * TEMPS)), t, .05); v.echo.g.gain.setTargetAtTime(echo * .7, t, .03); }
   }
   piste(id) {
@@ -93,7 +97,7 @@ export class Moteur {
     let pire = 0; for (const [id, n] of this.pistes) { n.effets = this.effetsDe(id, this.ctx); n.latence = n.effets.reduce((a, e) => a + e.latence, 0); pire = Math.max(pire, n.latence); }
     this.compensation = pire;
     for (const n of this.pistes.values()) {
-      const chaine = n.effets.map((e) => e.noeud); if (!n.pret || chaine.length !== n.chaine.length || chaine.some((e, i) => e !== n.chaine[i])) { n.entree.disconnect(); for (const e of n.chaine) e.disconnect(); let avant = n.entree; for (const e of chaine) { avant.connect(e); avant = e; } avant.connect(n.retard); n.chaine = chaine; n.pret = true; }
+      const chaine = n.effets.map((e) => e.noeud); this.derniers.clear(); if (!n.pret || chaine.length !== n.chaine.length || chaine.some((e, i) => e !== n.chaine[i])) { n.entree.disconnect(); for (const e of n.chaine) e.disconnect(); let avant = n.entree; for (const e of chaine) { avant.connect(e); avant = e; } avant.connect(n.retard); n.chaine = chaine; n.pret = true; }
       n.retard.delayTime.value = pire - n.latence;
     }
   }
@@ -115,7 +119,7 @@ export class Moteur {
 
   /** Fait sonner une note. `piste` sert à couper les notes d'une piste rendue muette. */
   note(canal, k, v, t, duree, piste = null) {
-    const n = canal.libre ? this.voieLibre(canal) : this.voie(canal.id, piste); if (!n) return null;
+    const n = canal.libre ? this.voieLibre(canal) : this.voie(canal.id, piste, canal); if (!n) return null;
     const ctx = this.ctx, porte = ctx.createGain(), s = sonParId(canal.son), att = reglage(canal, 'attaque'), rel = reglage(canal, 'relache'), vib = reglage(canal, 'vibrato'), etire = 2 ** (rel * 3.4), h = k + reglage(canal, 'octave') * 12; let sources, fin, relache;
     t = Math.max(t, ctx.currentTime); if (att) { const e = ctx.createGain(); e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(1, t + att * att * 2.5); porte.connect(e).connect(n.entree); } else porte.connect(n.entree);
     let regler = null;
@@ -140,7 +144,7 @@ export class Moteur {
     if (vib) { const o = ctx.createOscillator(), x = ctx.createGain(); o.frequency.value = 5.4; x.gain.setValueAtTime(0, t); x.gain.setTargetAtTime(vib * 55, t + .08, .12); o.connect(x); for (const y of sources) if (y.detune) x.connect(y.detune); o.start(t); o.stop(fin + .05); sources.unshift(o); }
     // La même touche rejouée coupe la précédente, comme sur un vrai instrument.
     if (s?.sorte !== 'tenu') for (const x of this.voix) if (x.canal === canal.id && x.piste === piste && x.k === k && x.fin > t && x.debut < t) this.couper(x, t, .006);
-    const voix = { canal: canal.id, son: canal.son, k, piste, sources, porte, debut: t, fin, relache }; if (regler) voix.regler = (V) => { regler(V); voix.relache = V.r / 3; };
+    const voix = { canal: canal.id, son: canal.son, k, piste, sources, porte, debut: t, fin, relache }; if (regler) voix.regler = (V, quand) => { regler(V, true, quand); voix.relache = V.r / 3; };
     this.voix.add(voix); sources.at(-1).onended = () => { this.voix.delete(voix); porte.disconnect(); };
     return voix;
   }
@@ -214,7 +218,7 @@ export class Moteur {
     this.horloge = setInterval(() => this.planifier(), 25);
   }
   arreter(retour) {
-    if (this.enLecture) { this.position[this.mode] = retour ?? this.tick(); clearInterval(this.horloge); this.enLecture = false; this.toutCouper(); this.quandHorloge?.(); }
+    if (this.enLecture) { this.position[this.mode] = retour ?? this.tick(); clearInterval(this.horloge); this.enLecture = false; this.toutCouper(); this.lacherAutos(); this.quandHorloge?.(); }
     else if (retour != null) this.position[this.mode] = retour;
   }
   placer(tick) { const l = this.enLecture; if (l) this.arreter(); this.position[this.mode] = Math.max(0, tick); if (l) this.lire(); }
@@ -241,18 +245,18 @@ export class Moteur {
 
   /** Programme ce qui commence entre deux ticks ; avec `reprise`, relance aussi les longues notes déjà entamées. */
   programmer(de, a, reprise = false) {
-    const p = etat.projet, anc = this.ancres.at(-1), quandTick = (x) => anc.temps + (x - anc.tick) / anc.vitesse, s = p.swing * PAS / 2, file = [];
+    const p = etat.projet, anc = this.ancres.at(-1), quandTick = (x) => anc.temps + (x - anc.tick) / anc.vitesse, s = p.swing * PAS / 2, file = [], A = this.auto = this.mode === 'morceau' ? actives() : RIEN;
     const balance = (t) => { const q = ((t % (2 * PAS)) + 2 * PAS) % (2 * PAS); return s * (q < PAS ? q / PAS : 2 - q / PAS); }; // retarde un pas sur deux
     const jouer = (canal, n, pos, d, piste) => {
       const x = pos + balance(n.t), fin = pos + d + balance(n.t + d);
-      file.push([canal, n.k, n.v, quandTick(x), Math.max(.03, (fin - x) / anc.vitesse), piste]);
+      file.push([canalA(A, canal, pos), n.k, n.v, quandTick(x), Math.max(.03, (fin - x) / anc.vitesse), piste]);
     };
     const parcourir = (m, base, debut, fin, piste) => { // une répétition du motif, visible entre debut et fin
       for (const canal of p.canaux) for (const n of m.notes[canal.id] ?? []) {
         if (n.t >= longueur(m)) continue;
         const pos = base + n.t; if (pos < debut || pos >= fin) continue;
         const d = Math.min(n.d, fin - pos);
-        if (reprise) { if (pos < de && pos + d > de && sonParId(canal.son)?.sorte === 'tenu') this.note(canal, n.k, n.v, quandTick(de), (pos + d - de) / anc.vitesse, piste); }
+        if (reprise) { if (pos < de && pos + d > de && sonParId(canal.son)?.sorte === 'tenu') this.note(canalA(A, canal, de), n.k, n.v, quandTick(de), (pos + d - de) / anc.vitesse, piste); }
         else if (pos >= de && pos < a) jouer(canal, n, pos, d, piste);
       }
     };
@@ -261,15 +265,43 @@ export class Moteur {
       const solo = p.pistes.some((x) => x.solo), audibles = new Set(p.pistes.filter((x) => !x.muet && (!solo || x.solo)).map((x) => x.id));
       if (!reprise) this.lancerAudio(de, a);
       for (const c of p.clips) {
-        if (c.audio) continue;
+        if (c.audio || c.auto) continue;
         if (!audibles.has(c.piste) || c.t > a || c.t + c.d <= de) continue;
         const m = motifParId(c.motif), l = longueur(m);
         for (let base = c.t - c.o + Math.floor(Math.max(0, de - c.t + c.o) / l) * l; base < Math.min(a + 1, c.t + c.d); base += l) parcourir(m, base, c.t, c.t + c.d, c.piste);
       }
     }
     for (const x of file.sort((x, y) => x[3] - y[3])) this.note(...x); // dans l'ordre du temps : une note glisse depuis celle d'avant
+    this.automatiser(de, a, reprise);
     if (this.metronome && !reprise) for (let t = Math.ceil(de / TEMPS) * TEMPS; t < a; t += TEMPS) this.clic(quandTick(t) + (this.mode === 'morceau' ? this.compensation : 0), t % MESURE === 0);
   }
+  /** Fait tourner les boutons automatisés entre deux ticks, par petits pas qui tombent toujours aux mêmes endroits : l'écoute et l'export donnent le même son. */
+  automatiser(de, a, reprise) {
+    const A = this.auto; if (A.cle !== this.cleAuto) { if (this.cleAuto) this.lacherAutos(); this.cleAuto = A.cle; this.auto = A; } if (A === RIEN) return;
+    const anc = this.ancres.at(-1), grain = Math.max(1, Math.round(anc.vitesse * .01)), effets = new Map(), pas = (x) => this.tournerAutos(x, Math.max(this.ctx.currentTime, anc.temps + (x - anc.tick) / anc.vitesse), effets);
+    if (A.effets.size) for (const n of this.pistes.values()) { let avant = 0; for (const e of n.effets ?? []) { if (A.effets.has(e.id)) effets.set(e.id, { e, avant, l: [] }); avant += e.latence; } } // le son met du temps à arriver à chaque effet : ses boutons attendent autant
+    if (reprise) { this.derniers.clear(); pas(de); } else for (let x = Math.ceil(de / grain) * grain; x < a; x += grain) pas(x);
+    for (const { e, l } of effets.values()) if (l.length) e.noeud.port.postMessage({ auto: l });
+  }
+  tournerAutos(x, t, effets) {
+    const A = this.auto, p = etat.projet, bouge = (cle, v) => { if (this.derniers.has(cle) ? this.derniers.get(cle) === v : v === undefined) return false; this.derniers.set(cle, v); return true; }, un = (id, l) => l.reduce((r, [champ, clips]) => bouge(`${id}/${champ}`, jouee(clips, x)) || r, false), tau = .008;
+    const g = A.cibles.get('maitre'); if (g && bouge('maitre', jouee(g, x))) this.maitre.gain.setTargetAtTime(gainDe(maitreA(A, p, x)), t + this.compensation, tau);
+    for (const [id, l] of A.pistes) { const neuve = !this.pistes.has(id), n = this.piste(id); if (un(id, l) || neuve) this.reglerPiste(n, pisteA(A, p.pistes.find((y) => y.id === id), x), t, tau); }
+    for (const [id, l] of A.canaux) {
+      const n = this.canaux.get(id); if (!n || !un(id, l)) continue; const c = canalA(A, n.c, x); this.reglerCanal(n, c, t, tau);
+      if (estSynthe(c)) { let V = null; for (const w of this.voix) if (w.regler && w.canal === id && w.son === c.son && w.debut <= t && w.fin > t) w.regler(V ??= valeurs(c), t); }
+    }
+    for (const [id, l] of A.effets) { const f = effets.get(id); for (const [param, clips] of l) { const main = clips[0].b ?? clips[0].pts[0].v; this.bases.set(`${id}:${param}`, main); if (!f) continue; const v = jouee(clips, x) ?? main; if (bouge(`${id}/${param}`, v)) f.l.push([t + f.avant, +param, v]); } }
+  }
+  /** Les boutons reviennent où la main les a mis, et ce qui était prévu pour eux est oublié. */
+  lacherAutos() {
+    if (!this.cleAuto) return; this.cleAuto = ''; this.derniers.clear(); const t = this.ctx.currentTime, oublier = (...l) => { for (const x of l) x?.cancelScheduledValues(t); }; oublier(this.maitre.gain);
+    for (const n of this.canaux.values()) for (const v of n.voies.values()) oublier(v.gain.gain, v.pan.pan, v.sourd?.frequency, v.clair?.gain, v.sat?.avant.gain, v.sat?.apres.gain, v.choeur?.dose.gain, v.rev?.gain, v.echo?.g.gain, v.echo?.d.delayTime);
+    for (const n of this.pistes.values()) { oublier(n.audio.gain, n.pan.pan); for (const e of n.effets ?? []) { const l = [...this.bases].filter(([c]) => c.startsWith(`${e.id}:`)).map(([c, v]) => [0, +c.split(':')[1], v]); if (l.length) e.noeud.port.postMessage({ oublier: true, auto: l }); } }
+    this.bases.clear(); this.synchroniser();
+  }
+  /** Où en est un bouton automatisé, de 0 à 1 ; rien si la main le tient. */
+  automation(cible) { const l = this.enLecture ? this.auto.cibles.get(cible) : null; return l ? jouee(l, this.tick()) : undefined; }
   clic(t, fort) {
     const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.frequency.value = fort ? 1760 : 1175;
     g.gain.setValueAtTime(fort ? .3 : .18, t); g.gain.setTargetAtTime(0, t + .01, .014); o.connect(g).connect(this.sortie); o.start(t); o.stop(t + .12);

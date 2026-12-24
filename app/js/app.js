@@ -1,6 +1,6 @@
 // Assemble les panneaux, la barre de lecture et les raccourcis.
 import { etat, echantillons, quand, signaler, valider, annuler, refaire, historique, motifActif, canalActif, enPas, changerMesures, longueur, ajouterMotif, borne, charger, changerTempo, projetVide, nommer, langueChangee, PAS, TEMPS, MESURE, MESURES_MAX } from './modele.js';
-import { $, $$, icone, menu, renommer, fermerMenu } from './ui.js';
+import { $, $$, icone, lier, menu, renommer, fermerMenu } from './ui.js';
 import { Moteur } from './moteur.js';
 import { installerRack, suivreRack, choisirCanal, mesurer as mesurerRack } from './rack.js';
 import { Piano } from './piano.js';
@@ -12,8 +12,9 @@ import { installerMixeur, ouvrirMixeur, quitterMixeur, suivreMixeur } from './mi
 import { installerPlugins, ouvrirPlugins } from './plugins.js';
 import { installerInstruments, ouvrirInstrument, ouvrirListe, pageOuverte, pageFermee, decalerClavier } from './instruments.js';
 import { installerJeu, frapper, jouer, lacher, recevoirMidi, jeu } from './jeu.js';
-import { ajouterEffet, effetMort, etatEffets, installerEffets, lireReglages, ouvrirEffets, relancerEffets } from './effets.js';
+import { ajouterEffet, boutonsDe, commander, effetMort, etatEffets, installerEffets, lireReglages, ouvrirEffets, relancerEffets } from './effets.js';
 import { basculerPrise, enregistre, installerEnregistrement, terminer } from './enregistrement.js';
+import { automatiser, creerAutomation, installerAutomation, suivreAutomations, texteAuto } from './automation-vue.js';
 import { calculer, ouvrirExport } from './export.js';
 import { appliquerTheme } from './theme.js';
 import { projetExemple } from './exemple.js';
@@ -41,7 +42,7 @@ const actions = { ouvrir, choisirSon, mode, ouvrirMotif, transport, ouvrirEffets
 installerBibliotheque(moteur, actions); fichiers.installerFichiers(() => moteur.ctx, terminer);
 charger(projetVide()); installerRack(moteur, actions);
 const piano = new Piano(moteur), playlist = new Playlist(moteur, actions);
-installerDepot(playlist); installerMixeur(moteur); installerPlugins(playlist); installerInstruments(moteur, actions); installerEnregistrement(moteur, playlist, actions); installerEffets(moteur, { garder: fichiers.garderBientot }); quand('effets', () => playlist.pistes());
+installerDepot(playlist); installerMixeur(moteur); installerPlugins(playlist); installerInstruments(moteur, actions); installerEnregistrement(moteur, playlist, actions); installerAutomation(moteur, playlist, actions); installerEffets(moteur, { garder: fichiers.garderBientot, automatiser }); quand('effets', () => playlist.pistes());
 
 function transport() {
   $$('[data-mode]').forEach((b) => b.setAttribute('aria-checked', b.dataset.mode === etat.mode));
@@ -50,10 +51,13 @@ function transport() {
 function lire() { if (enregistre()) return void terminer(); moteur.enLecture ? moteur.arreter() : moteur.lire(); transport(); }
 moteur.quandFini = transport;
 
+/** Le volume général : celui de la main, ou celui de sa courbe pendant la lecture. */
+function volume() { const e = $('#volume'), joue = lier(e, 'maitre', t('Volume')), v = joue === undefined ? etat.projet.maitre : joue * 1.25; e.value = v; e.style.setProperty('--p', v / 1.25); }
+$('#volume').dessiner = volume;
 function reglages() {
   const p = etat.projet; $('#nom-projet').textContent = p.nom; $('#modifie').hidden = !etat.modifie; document.title = `${p.nom} – Nexus Music`;
   if (document.activeElement !== $('#tempo')) $('#tempo').value = nombre(p.tempo);
-  $('#volume').value = p.maitre; $('#swing').value = p.swing; $('#swing').style.setProperty('--p', p.swing); $('#volume').style.setProperty('--p', p.maitre / 1.25); $('#boucle').setAttribute('aria-pressed', p.boucle.active);
+  volume(); $('#swing').value = p.swing; $('#swing').style.setProperty('--p', p.swing); $('#boucle').setAttribute('aria-pressed', p.boucle.active);
   $('#annuler').disabled = !historique.peutAnnuler(); $('#refaire').disabled = !historique.peutRefaire();
 }
 function editeur() {
@@ -106,8 +110,8 @@ for (const [q, d] of [['moins', -1], ['plus', 1]]) $$(`[data-motif=${q}]`).forEa
 const AIDES = {
   rack: 'Clic : allumer ou éteindre un pas · Glisser : en peindre plusieurs · Clic droit : effacer · Icône clavier : écrire une mélodie avec ce son',
   biblio: 'Clic : écouter · Glisser dans le channel rack : ajouter ou remplacer un son · Glisser sur une piste : le poser dans la playlist',
-  mixeur: 'Glisser un curseur : régler le volume · Double-clic : revenir à 80 % · M : couper · S : écouter seul', plugins: 'Glisser un plugin sur une piste : l’ajouter · Clic sur les effets d’une piste : les ouvrir, les couper ou les retirer',
-  instruments: 'Clic : écouter · + ou double-clic : ouvrir l’instrument · Glisser dans le channel rack : ajouter ou remplacer un son', instrument: 'Souris, lettres du clavier ou clavier MIDI : jouer · Flèches gauche et droite : changer d’octave · Glisser un bouton : le régler',
+  mixeur: 'Glisser un curseur : régler le volume · Double-clic : revenir à 80 % · Clic droit : créer une automation · M : couper · S : écouter seul', plugins: 'Glisser un plugin sur une piste : l’ajouter · Clic sur les effets d’une piste : les ouvrir, les couper ou les retirer · Clic droit sur un bouton du plugin : créer une automation',
+  instruments: 'Clic : écouter · + ou double-clic : ouvrir l’instrument · Glisser dans le channel rack : ajouter ou remplacer un son', instrument: 'Souris, lettres du clavier ou clavier MIDI : jouer · Flèches gauche et droite : changer d’octave · Glisser un bouton : le régler · Clic droit : créer une automation',
   crayon: { playlist: 'Clic : poser le motif choisi · Glisser un clip : le déplacer · Bords : l’allonger ou le raccourcir · Clic droit : toutes les actions · Maj + glisser : copier · Ctrl + molette : zoomer', piano: 'Clic : poser une note, tirer à droite pour l’allonger · Bords : changer la durée · Clic droit : supprimer · Maj + glisser : copier · Ctrl + glisser : sélectionner' },
   selection: 'Glisser dans le vide : sélectionner · Ctrl+C, Ctrl+V : copier, coller · Ctrl+D : dupliquer à la suite · Suppr : effacer', gomme: 'Clic ou glisser : effacer', couper: 'Clic : couper en deux à cet endroit',
 };
@@ -156,7 +160,7 @@ function image() {
   if (ouvert('rack')) suivreRack(local, visible && (moteur.enLecture || local > 0)); if (ouvert('piano')) piano.suivre(local, visible); playlist.suivre(morceau ? tick : moteur.position.morceau, morceau);
   const ou = `${Math.floor(tick / MESURE) + 1}.${Math.floor(tick % MESURE / TEMPS) + 1}.${Math.floor(tick % TEMPS / PAS) + 1}`; if (ou !== affiche) $('#ou').textContent = affiche = ou;
   const s = tick / moteur.vitesse, t = `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; if (t !== chrono) $('#chrono').textContent = chrono = t;
-  const n = moteur.niveau(), avant = niveau; if (ouvert('mixeur')) suivreMixeur(); niveau = Math.max(n, niveau * .9); if (niveau < .001) niveau = 0; if (niveau !== avant) { $('#niveau').style.transform = `scaleX(${Math.min(1, Math.sqrt(niveau))})`; }
+  const n = moteur.niveau(), avant = niveau; suivreAutomations(); if (ouvert('mixeur')) suivreMixeur(); niveau = Math.max(n, niveau * .9); if (niveau < .001) niveau = 0; if (niveau !== avant) { $('#niveau').style.transform = `scaleX(${Math.min(1, Math.sqrt(niveau))})`; }
   requestAnimationFrame(image);
 }
 
@@ -174,4 +178,4 @@ const demande = new URLSearchParams(location.search); if (demande.has('essai') &
 await installerParametres(moteur, { langue: (l) => { choisirLangue(l); langueChangee(); }, avantDebit: terminer, debitChange: () => { relancerEffets(); moteur.synchroniser(); prechauffer(); transport(); } }).catch((e) => console.error(e));
 installerJeu(moteur); const reprise = fichiers.reprendreSession(); if (!demande.has('essai') || demande.has('accueil')) await maison.commencer(reprise).catch((e) => { console.error(e); maison.fermer(true); }); await reprise; prechauffer(); requestAnimationFrame(image);
 document.body.dataset.pret = '1';
-if (demande.has('essai')) window.essai = { maison, calculer, echantillons, jeu, jouer, lacher, recevoirMidi, ajouterEffet, etatEffets, lireReglages, ouvrirInstrument, basculerPrise, enregistre, appliquerTheme, ouvrir, ouvert, toutFermer, placer, etatPanneaux, etat, moteur, piano, playlist, Moteur, projetExemple, charger, valider, fichiers, motifActif };
+if (demande.has('essai')) window.essai = { maison, boutonsDe, commander, automatiser, creerAutomation, texteAuto, calculer, echantillons, jeu, jouer, lacher, recevoirMidi, ajouterEffet, etatEffets, lireReglages, ouvrirInstrument, basculerPrise, enregistre, appliquerTheme, ouvrir, ouvert, toutFermer, placer, etatPanneaux, etat, moteur, piano, playlist, Moteur, projetExemple, charger, valider, fichiers, motifActif };
