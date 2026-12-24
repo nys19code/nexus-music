@@ -2,9 +2,9 @@
 
 Un studio de musique pour Windows : la façon de travailler de FL Studio (des motifs qu'on assemble), dans une seule fenêtre claire et facile à prendre en main.
 
-[![Voir la vidéo de présentation](captures/video.webp)](presentation/Nexus%20Music%20-%20pr%C3%A9sentation.mp4)
+https://github.com/user-attachments/assets/a0aef2ed-3375-4c12-99c2-6636c307b0c7
 
-[Voir la vidéo de présentation](presentation/Nexus%20Music%20-%20pr%C3%A9sentation.mp4) (43 secondes, avec le son) · [la télécharger](presentation/Nexus%20Music%20-%20pr%C3%A9sentation.mp4?raw=true) (Full HD, 17 Mo)
+[Télécharger la vidéo en pleine qualité](presentation/Nexus%20Music%20-%20pr%C3%A9sentation.mp4?raw=true) (43 secondes, Full HD, 17 Mo)
 
 ![L’accueil : projets, dossiers et albums](captures/accueil.png)
 ![Un album, à ranger dans l’ordre voulu](captures/album.png)
