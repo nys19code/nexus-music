@@ -61,7 +61,7 @@ export class Moteur {
   }
   piste(id) {
     let n = this.pistes.get(id); if (n) return n; const x = etat.projet.pistes.find((y) => y.id === id), c = this.ctx;
-    n = { entree: c.createGain(), audio: c.createGain(), pan: c.createStereoPanner(), retard: c.createDelay(3), sonde: null, chaine: [] }; n.audio.gain.value = etat.projet.canaux.some((y) => y.solo) ? 0 : gainDe(x?.volume ?? .8); n.pan.pan.value = x?.pan ?? 0; n.audio.connect(n.pan).connect(n.entree); n.retard.connect(this.maitre); if (this.mesurer) this.sonder(n, n.pan);
+    n = { entree: c.createGain(), audio: c.createGain(), pan: c.createStereoPanner(), retard: c.createDelay(this.attenteMax), sonde: null, chaine: [] }; n.audio.gain.value = etat.projet.canaux.some((y) => y.solo) ? 0 : gainDe(x?.volume ?? .8); n.pan.pan.value = x?.pan ?? 0; n.audio.connect(n.pan).connect(n.entree); n.retard.connect(this.maitre); if (this.mesurer) this.sonder(n, n.pan);
     this.pistes.set(id, n); this.brancherPistes(); return n;
   }
   /** Relie chaque piste à ses effets. Un effet met du temps à répondre : les autres pistes attendent autant, pour rester ensemble. */
@@ -133,7 +133,7 @@ export class Moteur {
   }
   signature(c, v, coupe) { return [c.id, c.audio, c.piste, c.t, c.o, c.s, c.v, c.fi, c.fo, v, coupe && etat.projet.boucle.fin].join(); }
   /** Les clips audio des pistes que l'on entend. */
-  clipsAudio() { const p = etat.projet, solo = p.pistes.some((x) => x.solo), audibles = new Set(p.pistes.filter((x) => !x.muet && (!solo || x.solo)).map((x) => x.id)); return etat.mode === 'morceau' ? p.clips.filter((c) => c.audio && audibles.has(c.piste)) : []; }
+  clipsAudio() { const p = etat.projet, solo = p.pistes.some((x) => x.solo), audibles = new Set(p.pistes.filter((x) => !x.muet && (!solo || x.solo)).map((x) => x.id)); return this.mode === 'morceau' ? p.clips.filter((c) => c.audio && audibles.has(c.piste)) : []; }
   /** Lance l'audio qui commence entre deux ticks ; avec `reprise`, celui qui est déjà entamé au tick `de`. */
   lancerAudio(de, a, reprise = false) {
     const anc = this.ancres.at(-1), v = anc.vitesse, quandTick = (x) => anc.temps + (x - anc.tick) / v, b = this.bornes(), limite = b.boucle ? quandTick(b.fin) : Infinity, l = this.clipsAudio();
@@ -154,14 +154,17 @@ export class Moteur {
   reveiller() { if (this.ctx.state === 'suspended') this.ctx.resume(); }
 
   /* ---------- lecture ---------- */
+  /** Ce que l'on joue, « motif » ou « morceau », et l'attente la plus longue entre deux pistes, en secondes : l'export a les siennes. */
+  get mode() { return etat.mode; }
+  get attenteMax() { return 3; }
   get vitesse() { return vitesse(); }
   bornes() {
     if (this.enregistre) return { debut: 0, fin: Infinity, boucle: false }; // une prise peut dépasser la fin du morceau
-    if (etat.mode === 'motif') return { debut: 0, fin: longueur(motifActif()), boucle: true };
+    if (this.mode === 'motif') return { debut: 0, fin: longueur(motifActif()), boucle: true };
     const b = etat.projet.boucle; return b.active ? { debut: b.debut, fin: b.fin, boucle: true } : { debut: 0, fin: finMorceau(), boucle: false };
   }
   tick() { // où en est la lecture, pour l'affichage
-    if (!this.enLecture) return this.position[etat.mode];
+    if (!this.enLecture) return this.position[this.mode];
     const t = this.ctx.currentTime - this.retard; let a = this.ancres[0];
     for (const x of this.ancres) if (x.temps <= t) a = x;
     return Math.max(a.tick, a.tick + (t - a.temps) * a.vitesse);
@@ -169,12 +172,12 @@ export class Moteur {
   /** Instant où un tick de la lecture en cours passe, dans le temps du contexte audio. */
   instant(tick) { const a = this.ancres.at(-1); return a.temps + (tick - a.tick) / a.vitesse; }
   /** Retard entre l'instant programmé d'un son et le moment où on l'entend. */
-  get retard() { return (this.ctx.outputLatency || 0) + (etat.mode === 'morceau' ? this.compensation : 0); }
+  get retard() { return (this.ctx.outputLatency || 0) + (this.mode === 'morceau' ? this.compensation : 0); }
   /** `attente` : secondes de silence avant de partir. */
   lire({ attente = 0 } = {}) {
     if (this.enLecture) return;
     this.reveiller();
-    const b = this.bornes(); let p = this.position[etat.mode];
+    const b = this.bornes(); let p = this.position[this.mode];
     if (p >= b.fin || (b.boucle && p < b.debut)) p = b.debut;
     this.depart = p; this.enLecture = true; this.tete = p; this.finPrevue = null;
     this.ancres = [{ temps: this.ctx.currentTime + .06 + attente, tick: p, vitesse: this.vitesse }]; this.audioChange = false;
@@ -182,10 +185,10 @@ export class Moteur {
     this.horloge = setInterval(() => this.planifier(), 25);
   }
   arreter(retour) {
-    if (this.enLecture) { this.position[etat.mode] = retour ?? this.tick(); clearInterval(this.horloge); this.enLecture = false; this.toutCouper(); this.quandHorloge?.(); }
-    else if (retour != null) this.position[etat.mode] = retour;
+    if (this.enLecture) { this.position[this.mode] = retour ?? this.tick(); clearInterval(this.horloge); this.enLecture = false; this.toutCouper(); this.quandHorloge?.(); }
+    else if (retour != null) this.position[this.mode] = retour;
   }
-  placer(tick) { const l = this.enLecture; if (l) this.arreter(); this.position[etat.mode] = Math.max(0, tick); if (l) this.lire(); }
+  placer(tick) { const l = this.enLecture; if (l) this.arreter(); this.position[this.mode] = Math.max(0, tick); if (l) this.lire(); }
   changerTempo() { // garde la position exacte au moment où le tempo change
     if (!this.enLecture) return;
     const a = this.ancres.at(-1), t = this.ctx.currentTime + AVANCE; if (a.vitesse === this.vitesse) return;
@@ -224,7 +227,7 @@ export class Moteur {
         else if (pos >= de && pos < a) jouer(canal, n, pos, d, piste);
       }
     };
-    if (etat.mode === 'motif') parcourir(motifActif(), 0, 0, Infinity, null);
+    if (this.mode === 'motif') parcourir(motifActif(), 0, 0, Infinity, null);
     else {
       const solo = p.pistes.some((x) => x.solo), audibles = new Set(p.pistes.filter((x) => !x.muet && (!solo || x.solo)).map((x) => x.id));
       if (!reprise) this.lancerAudio(de, a);
@@ -235,7 +238,7 @@ export class Moteur {
         for (let base = c.t - c.o + Math.floor(Math.max(0, de - c.t + c.o) / l) * l; base < Math.min(a + 1, c.t + c.d); base += l) parcourir(m, base, c.t, c.t + c.d, c.piste);
       }
     }
-    if (this.metronome && !reprise) for (let t = Math.ceil(de / TEMPS) * TEMPS; t < a; t += TEMPS) this.clic(quandTick(t) + (etat.mode === 'morceau' ? this.compensation : 0), t % MESURE === 0);
+    if (this.metronome && !reprise) for (let t = Math.ceil(de / TEMPS) * TEMPS; t < a; t += TEMPS) this.clic(quandTick(t) + (this.mode === 'morceau' ? this.compensation : 0), t % MESURE === 0);
   }
   clic(t, fort) {
     const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.frequency.value = fort ? 1760 : 1175;

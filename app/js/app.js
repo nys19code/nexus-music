@@ -14,6 +14,7 @@ import { installerInstruments, ouvrirInstrument, ouvrirListe, pageOuverte, pageF
 import { installerJeu, frapper, jouer, lacher, recevoirMidi, jeu } from './jeu.js';
 import { ajouterEffet, effetMort, etatEffets, installerEffets, lireReglages, ouvrirEffets, relancerEffets } from './effets.js';
 import { basculerPrise, enregistre, installerEnregistrement, terminer } from './enregistrement.js';
+import { calculer, ouvrirExport } from './export.js';
 import { appliquerTheme } from './theme.js';
 import { projetExemple } from './exemple.js';
 import * as fichiers from './fichiers.js';
@@ -84,10 +85,11 @@ $('#swing').addEventListener('input', (e) => { etat.projet.swing = +e.target.val
   champ.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') champ.blur(); if (e.key === 'Escape') { champ.value = etat.projet.tempo; champ.blur(); } });
   $('.tempo').addEventListener('wheel', (e) => { e.preventDefault(); mettre(Math.round(etat.projet.tempo) - Math.sign(e.deltaY)); clearTimeout(minuterie); minuterie = setTimeout(() => valider(), 500); }, { passive: false });
 }
+const exporter = async () => { await ouvrirExport(moteur, terminer); transport(); };
 const exemple = async () => { if (await fichiers.nouveau(projetExemple())) { etat.modifie = false; mode('morceau'); reglages(); } };
 $('#menu-projet').addEventListener('click', (e) => menu(e.currentTarget, [
   { nom: t('Nouveau projet'), raccourci: 'Ctrl+N', faire: () => fichiers.nouveau() }, { nom: t('Ouvrir…'), raccourci: 'Ctrl+O', faire: fichiers.ouvrir }, '-',
-  { nom: t('Enregistrer'), raccourci: 'Ctrl+S', faire: () => fichiers.enregistrer() }, { nom: t('Enregistrer sous…'), raccourci: t('Ctrl+Maj+S'), faire: () => fichiers.enregistrer(true) },
+  { nom: t('Enregistrer'), raccourci: 'Ctrl+S', faire: () => fichiers.enregistrer() }, { nom: t('Enregistrer sous…'), raccourci: t('Ctrl+Maj+S'), faire: () => fichiers.enregistrer(true) }, { nom: t('Exporter en audio…'), raccourci: 'Ctrl+E', faire: exporter },
   { nom: t('Renommer le projet'), faire: () => renommer($('#nom-projet'), etat.projet.nom, nommer) }, '-', { nom: t('Ouvrir l’exemple'), faire: exemple }, '-', { nom: t('Paramètres…'), raccourci: 'Ctrl+,', faire: ouvrirParametres },
 ]));
 $('#exemple').addEventListener('click', async () => { await exemple(); if (!moteur.enLecture) lire(); });
@@ -120,7 +122,7 @@ addEventListener('keydown', (e) => {
   const c = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey, vue = zone === 'playlist' ? playlist : zone === 'piano' ? piano : null; let fait = true;
   if (e.key === ' ') lire();
   else if (ctrl && c === 'z') e.shiftKey ? rejouer() : defaire(); else if (ctrl && c === 'y') rejouer();
-  else if (ctrl && c === 's') fichiers.enregistrer(e.shiftKey); else if (ctrl && c === 'o') fichiers.ouvrir(); else if (ctrl && c === 'n') fichiers.nouveau(); else if (ctrl && c === ',') ouvrirParametres();
+  else if (ctrl && c === 's') fichiers.enregistrer(e.shiftKey); else if (ctrl && c === 'o') fichiers.ouvrir(); else if (ctrl && c === 'n') fichiers.nouveau(); else if (ctrl && c === ',') ouvrirParametres(); else if (ctrl && c === 'e') exporter();
   else if (e.key === 'F5') toutFermer(); else if (e.key === 'F6') basculer('rack'); else if (e.key === 'F7') basculer('piano'); else if (e.key === 'F8') basculer('biblio'); else if (e.key === 'F9') basculer('mixeur'); else if (e.key === 'F10') basculer('plugins'); else if (e.key === 'F12') basculer('instruments'); else if (e.key === 'F11') window.pont?.pleinEcran();
   else if (!ctrl && c === 'r' && !e.repeat) basculerPrise(); else if (!ctrl && c === 'l') mode(etat.mode === 'motif' ? 'morceau' : 'motif');
   else if (vue) {
@@ -169,4 +171,4 @@ transport(); reglages(); editeur(); aide();
 await installerParametres(moteur, { langue: (l) => { choisirLangue(l); langueChangee(); }, avantDebit: terminer, debitChange: () => { relancerEffets(); moteur.synchroniser(); prechauffer(); transport(); } }).catch((e) => console.error(e));
 installerJeu(moteur); await fichiers.reprendreSession(); prechauffer(); requestAnimationFrame(image);
 document.body.dataset.pret = '1';
-if (new URLSearchParams(location.search).has('essai')) window.essai = { echantillons, jeu, jouer, lacher, recevoirMidi, ajouterEffet, etatEffets, lireReglages, ouvrirInstrument, basculerPrise, enregistre, appliquerTheme, ouvrir, ouvert, toutFermer, placer, etatPanneaux, etat, moteur, piano, playlist, Moteur, projetExemple, charger, valider, fichiers, motifActif };
+if (new URLSearchParams(location.search).has('essai')) window.essai = { calculer, echantillons, jeu, jouer, lacher, recevoirMidi, ajouterEffet, etatEffets, lireReglages, ouvrirInstrument, basculerPrise, enregistre, appliquerTheme, ouvrir, ouvert, toutFermer, placer, etatPanneaux, etat, moteur, piano, playlist, Moteur, projetExemple, charger, valider, fichiers, motifActif };

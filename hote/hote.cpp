@@ -89,7 +89,7 @@ struct Changements : Objet<IParameterChanges> {
 /* ---------- l'effet ---------- */
 enum { MSG_MONTRER = WM_APP + 1, MSG_CACHER, MSG_LIRE, MSG_REMETTRE, MSG_RELANCER, MSG_FIN };
 static IComponent* composant; static IAudioProcessor* processeur; static IEditController* controleur; static IPlugView* vue; static HWND fenetre, contenu; static std::wstring titre; static DWORD parent;
-static std::mutex verrouSon, verrouReglages; static std::map<ParamID, ParamValue> versEffet, versVue; static std::atomic<bool> change{ false }; static bool cache = false, redimensionne = false;
+static std::mutex verrouSon, verrouReglages; static std::map<ParamID, ParamValue> versEffet, versVue; static std::atomic<bool> change{ false }; static bool cache = false, redimensionne = false, horsLigne = false; // hors ligne : le son est calculé pour un export, sans se presser
 static double debit; static int32_t blocMax; static int entreesCanaux = 0, sortiesCanaux = 0; static uint32_t latence = 0;
 
 struct Ecouteur : Objet<IComponentHandler, IComponentHandler2> {
@@ -123,7 +123,7 @@ static void ouvrirEffet(const wchar_t* chemin) {
   std::vector<uint64_t> ae(ne), as(ns); for (int i = 0; i < ne; i++) if (processeur->getBusArrangement(0, i, ae[i]) != kResultOk) ae[i] = 3; for (int i = 0; i < ns; i++) if (processeur->getBusArrangement(1, i, as[i]) != kResultOk) as[i] = 3;
   auto de = ae, ds = as; ae[0] = as[0] = 3; if (processeur->setBusArrangements(ae.data(), ne, as.data(), ns) != kResultOk) processeur->setBusArrangements(de.data(), ne, ds.data(), ns);
   BusInfo b{}; composant->getBusInfo(0, 0, 0, b); entreesCanaux = b.channelCount; composant->getBusInfo(0, 1, 0, b); sortiesCanaux = b.channelCount; for (int i = 0; i < ne; i++) composant->activateBus(0, 0, i, i == 0); for (int i = 0; i < ns; i++) composant->activateBus(0, 1, i, i == 0);
-  ProcessSetup r{ 0, 0, blocMax, debit }; if (processeur->setupProcessing(r) != kResultOk) echouer("débit refusé"); activer(true);
+  ProcessSetup r{ horsLigne ? 2 : 0, 0, blocMax, debit }; if (processeur->setupProcessing(r) != kResultOk) echouer("débit refusé"); activer(true);
   char cid[33]; for (int i = 0; i < 16; i++) snprintf(cid + i * 2, 3, "%02X", (uint8_t)c.cid[i]);
   envoyer('O', "{\"nom\":" + json(c.name) + ",\"editeur\":" + json(editeur) + ",\"cid\":\"" + cid + "\",\"latence\":" + std::to_string(latence) + ",\"canaux\":[" + std::to_string(entreesCanaux) + "," + std::to_string(sortiesCanaux) + "],\"reglages\":" + std::to_string(controleur ? controleur->getParameterCount() : 0) + "}");
 }
@@ -131,7 +131,7 @@ static void ouvrirEffet(const wchar_t* chemin) {
 /* ---------- le son, sur son propre fil ---------- */
 struct EnTete { double temps, tempo; uint32_t lecture, n; };
 static DWORD WINAPI filSon(void*) {
-  DWORD tache = 0; AvSetMmThreadCharacteristicsW(L"Pro Audio", &tache); _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON); _mm_setcsr(_mm_getcsr() | 0x40);
+  DWORD tache = 0; if (!horsLigne) AvSetMmThreadCharacteristicsW(L"Pro Audio", &tache); _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON); _mm_setcsr(_mm_getcsr() | 0x40);
   Octets m; std::vector<std::vector<float>> e(std::max(entreesCanaux, 2)), s(std::max(sortiesCanaux, 2)); std::vector<float*> pe, ps; for (auto& x : e) { x.resize(blocMax); pe.push_back(x.data()); } for (auto& x : s) { x.resize(blocMax); ps.push_back(x.data()); }
   auto entrants = new Changements, sortants = new Changements; int64_t ecoule = 0; std::vector<float> rendu(blocMax * 2);
   for (;;) {
@@ -144,7 +144,7 @@ static DWORD WINAPI filSon(void*) {
       ProcessContext x{}; x.state = ProcessContext::kProjectTimeMusicValid | ProcessContext::kTempoValid | ProcessContext::kTimeSigValid | ProcessContext::kBarPositionValid | ProcessContext::kContTimeValid | (h.lecture ? ProcessContext::kPlaying : 0);
       x.sampleRate = debit; x.projectTimeMusic = h.temps; x.projectTimeSamples = (int64_t)(h.temps * 60 / h.tempo * debit); x.continousTimeSamples = ecoule; x.tempo = h.tempo; x.timeSigNumerator = x.timeSigDenominator = 4; x.barPositionMusic = floor(h.temps / 4) * 4; ecoule += n;
       std::vector<AudioBusBuffers> be(composant->getBusCount(0, 0)), bs(composant->getBusCount(0, 1)); be[0].numChannels = entreesCanaux; be[0].canaux = pe.data(); bs[0].numChannels = sortiesCanaux; bs[0].canaux = ps.data();
-      ProcessData d; d.numSamples = n; d.numInputs = (int32_t)be.size(); d.numOutputs = (int32_t)bs.size(); d.inputs = be.data(); d.outputs = bs.data(); d.inputParameterChanges = entrants; d.outputParameterChanges = sortants; d.processContext = &x;
+      ProcessData d; d.processMode = horsLigne ? 2 : 0; d.numSamples = n; d.numInputs = (int32_t)be.size(); d.numOutputs = (int32_t)bs.size(); d.inputs = be.data(); d.outputs = bs.data(); d.inputParameterChanges = entrants; d.outputParameterChanges = sortants; d.processContext = &x;
       tresult r; { std::lock_guard g(verrouSon); r = processeur->process(d); }
       if (r != kResultOk) { memcpy(rendu.data(), son, n * 4); memcpy(rendu.data() + n, son + h.n, n * 4); } else { memcpy(rendu.data(), s[0].data(), n * 4); memcpy(rendu.data() + n, s[sortiesCanaux > 1 ? 1 : 0].data(), n * 4); }
       envoyer('A', rendu.data(), n * 8);
@@ -187,7 +187,7 @@ static void suivreFenetre() {
 /** Donne tout de suite à l'effet les réglages tournés dans sa fenêtre, même si aucun son ne passe. */
 static void transmettre() {
   std::map<ParamID, ParamValue> v; { std::lock_guard g(verrouReglages); v.swap(versEffet); } if (v.empty()) return;
-  auto c = new Changements; for (auto [id, x] : v) { int32_t i, j; c->addParameterData(id, i)->addPoint(0, x, j); } ProcessData d; d.inputParameterChanges = c; { std::lock_guard g(verrouSon); processeur->process(d); } c->release();
+  auto c = new Changements; for (auto [id, x] : v) { int32_t i, j; c->addParameterData(id, i)->addPoint(0, x, j); } ProcessData d; d.processMode = horsLigne ? 2 : 0; d.inputParameterChanges = c; { std::lock_guard g(verrouSon); processeur->process(d); } c->release();
 }
 static void lireReglages() {
   transmettre();
@@ -223,7 +223,7 @@ int wmain(int nb, wchar_t** a) {
   DuplicateHandle(GetCurrentProcess(), GetStdHandle(STD_INPUT_HANDLE), GetCurrentProcess(), &entree, 0, FALSE, DUPLICATE_SAME_ACCESS); DuplicateHandle(GetCurrentProcess(), GetStdHandle(STD_OUTPUT_HANDLE), GetCurrentProcess(), &sortie, 0, FALSE, DUPLICATE_SAME_ACCESS);
   FILE* x; freopen_s(&x, "NUL", "r", stdin); freopen_s(&x, "NUL", "w", stdout); HANDLE nul = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr); SetStdHandle(STD_OUTPUT_HANDLE, nul);
   SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX); SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); if (FAILED(OleInitialize(nullptr))) return 1;
-  debit = _wtof(a[2]); blocMax = _wtoi(a[3]); parent = (DWORD)_wtoi(a[4]); titre = a[5]; if (nb > 6) mere = (HWND)(uintptr_t)_wcstoui64(a[6], nullptr, 10); cache = GetEnvironmentVariableW(L"NEXUS_MUSIC_ESSAI", nullptr, 0) > 0; if (debit < 8000 || debit > 768000 || blocMax < 16 || blocMax > 8192) return 1; filPrincipal = GetCurrentThreadId();
+  debit = _wtof(a[2]); blocMax = _wtoi(a[3]); parent = (DWORD)_wtoi(a[4]); titre = a[5]; if (nb > 6) mere = (HWND)(uintptr_t)_wcstoui64(a[6], nullptr, 10); horsLigne = nb > 7 && !wcscmp(a[7], L"export"); cache = GetEnvironmentVariableW(L"NEXUS_MUSIC_ESSAI", nullptr, 0) > 0; if (debit < 8000 || debit > 768000 || blocMax < 16 || blocMax > 8192) return 1; filPrincipal = GetCurrentThreadId();
   WNDCLASSW c{}; c.lpfnWndProc = proc; c.hInstance = GetModuleHandleW(nullptr); c.hCursor = LoadCursorW(nullptr, IDC_ARROW); c.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH); for (auto n : { L"NexusVst", L"NexusVue", L"NexusCourrier" }) { c.lpszClassName = n; RegisterClassW(&c); }
   courrier = CreateWindowExW(0, L"NexusCourrier", L"", WS_POPUP, 0, 0, 0, 0, HWND_MESSAGE, nullptr, c.hInstance, nullptr);
   ouvrirEffet(a[1]); SetTimer(courrier, 1, 40, nullptr); CloseHandle(CreateThread(nullptr, 0, filSon, nullptr, 0, nullptr));

@@ -47,6 +47,34 @@ export function installerEffets(m, options) {
   m.effetsDe = (piste, ctx) => (pisteParId(piste)?.effets ?? []).filter((e) => e.actif).map((e) => enCours.get(e.id)).filter((x) => x?.pret && x.ctx === ctx);
   quand('projet pistes', accorder);
 }
+/* ---------- export ---------- */
+export class EffetPerdu extends Error { constructor(nom) { super(`effet perdu : ${nom}`); this.nom = nom; } }
+/** Des copies des effets, avec les mêmes réglages, pour calculer le morceau sans toucher à ceux que l'on entend. Le calcul s'arrête tous les `paquet` échantillons et les attend. */
+export async function copierEffets(debit, paquet, verifier) {
+  await lireReglages(); const p = etat.projet, solo = p.pistes.some((x) => x.solo), retard = paquet + 1024, copies = [], absents = [];
+  for (const x of p.pistes) if (!x.muet && (!solo || x.solo) && p.clips.some((c) => c.piste === x.id)) for (const e of x.effets) if (e.actif) { if (effetMort(e)) absents.push(e.nom); else copies.push(copier(e, x, debit)); }
+  const fermer = () => { for (const x of copies) { try { x.port.postMessage({ type: 'fermer' }); } catch { /* déjà fermé */ } x.noeud?.disconnect(); setTimeout(() => x.port.close(), 1500); } };
+  try { await Promise.all(copies.map((x) => x.demarrer())); verifier(); } catch (e) { fermer(); throw e; }
+  return {
+    absents, fermer, attente: Math.max(0, ...p.pistes.map((x) => copies.filter((c) => c.piste === x.id).reduce((a, c) => a + retard + c.retenu, 0))), de: (piste) => copies.filter((c) => c.piste === piste), vider: () => Promise.all(copies.map((x) => x.vider())),
+    async brancher(ctx, { temps, noire }) {
+      if (copies.length) await charge(ctx); for (const x of copies) { x.latence = (retard + x.retenu) / debit; x.noeud = new AudioWorkletNode(ctx, 'effet', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit', processorOptions: { retard } }); x.noeud.port.onmessage = () => x.repondre('vide'); x.noeud.port.postMessage({ son: x.son, horloge: { temps, noire, tempo: p.tempo, lecture: true } }, [x.son]); }
+    },
+  };
+}
+function copier(e, piste, debit) {
+  const son = new MessageChannel(), c = new MessageChannel(); let attendu = null, mort = false;
+  const attendre = (type, faire, ms = 20000) => new Promise((ok, non) => { if (mort) return non(new EffetPerdu(e.nom)); const m = setTimeout(() => { attendu = null; non(new EffetPerdu(e.nom)); }, ms); attendu = { type, ok: (v) => { clearTimeout(m); attendu = null; ok(v); }, non: () => { clearTimeout(m); attendu = null; non(new EffetPerdu(e.nom)); } }; faire(); });
+  const x = {
+    piste: piste.id, port: c.port1, son: son.port1, retenu: 0, repondre: (type, v) => { if (attendu?.type === type) attendu.ok(v); }, vider: () => attendre('vide', () => x.noeud.port.postMessage({ vider: true })),
+    async demarrer() {
+      x.retenu = JSON.parse(texte(await attendre('O', () => window.postMessage({ effet: { plugin: e.plugin, debit, titre: e.nom, horsLigne: true } }, '*', [son.port2, c.port2])))).latence; const r = reglagesEffets.get(e.id);
+      if (r) { await attendre('S', () => { c.port1.postMessage({ type: 'R', octets: Uint8Array.fromBase64(r).buffer }); c.port1.postMessage({ type: 'S' }); }); await new Promise((ok) => setTimeout(ok, 300)); } // certains finissent de se régler un peu après
+    },
+  };
+  c.port1.onmessage = ({ data }) => { if (data.type === 'L') x.retenu = new DataView(data.octets).getUint32(0, true); else if (data.type === 'X' || data.type === 'fin') { mort = true; attendu?.non(); } else x.repondre(data.type, data.octets); }; return x;
+}
+
 export const relancerEffets = accorder; // après un changement de débit
 export const effetMort = (e) => !!enCours.get(e.id)?.mort;
 export const etatEffets = () => [...enCours.values()].map((x) => ({ id: x.id, nom: x.nom, pret: x.pret, mort: x.mort, ouvert: !!x.ouvert, latence: x.latence }));

@@ -2,6 +2,14 @@
 import { preferences, garderPreferences } from './preferences.js';
 
 export const EN = {
+  // export
+  'Exporter en audio…': 'Export audio…', 'Exporter le morceau': 'Export the song', 'Format': 'Format', 'Partie': 'Part', 'Tout le morceau': 'Whole song', 'Passage en boucle': 'Loop section', 'Durée': 'Length', 'environ {taille}': 'about {taille}', '{n} Mo': '{n} MB',
+  'La meilleure qualité : pour le retravailler ou le publier.': 'Best quality: to keep working on it or publish it.', 'Léger : pour l’envoyer ou l’écouter partout.': 'Small file: to send it or play it anywhere.', 'Exporter…': 'Export…', 'Musique MP3': 'MP3 music', 'Son WAV': 'WAV audio',
+  'Comme à l’écoute : ce qui est coupé (M) ou isolé (S) l’est aussi dans le fichier.': 'Just like playback: what is muted (M) or soloed (S) stays that way in the file.', 'La playlist est vide : pose d’abord un motif ou un son.': 'The playlist is empty: place a pattern or a sound first.',
+  'Export en cours…': 'Exporting…', 'Préparation…': 'Getting ready…', 'Avancement': 'Progress', 'Calcul du son : {n} %': 'Rendering: {n}%', 'Écriture du fichier…': 'Writing the file…', 'Morceau exporté': 'Song exported', 'Montrer dans le dossier': 'Show in folder', 'Réessayer': 'Try again',
+  'Sans {nom} : ce plugin ne répond pas, tu ne l’entends pas non plus dans Nexus Music.': 'Without {nom}: this plugin is not responding, so you don’t hear it in Nexus Music either.', '« {nom} » s’est arrêté pendant l’export. Réessaie, ou coupe ce plugin sur sa piste.': '“{nom}” stopped during the export. Try again, or turn this plugin off on its track.',
+  'L’export n’a pas marché': 'The export did not work', 'On n’entend rien dans cette partie : des pistes sont peut-être coupées.': 'Nothing can be heard in this part: some tracks may be muted.', 'Le morceau est trop long pour être calculé d’un coup. Exporte-le en plusieurs passages, avec la boucle.': 'The song is too long to render in one go. Export it in several sections, using the loop.',
+  'Windows n’a pas pu faire le MP3. Choisis WAV à la place.': 'Windows could not make the MP3. Choose WAV instead.', 'Impossible d’écrire ici. Essaie un autre dossier.': 'Can’t write here. Try another folder.',
   // barre du haut
   'Modifications non enregistrées dans un fichier': 'Changes not saved to a file', 'Annuler (Ctrl+Z)': 'Undo (Ctrl+Z)', 'Refaire (Ctrl+Y)': 'Redo (Ctrl+Y)', 'Ce que joue le bouton lecture': 'What the play button plays',
   'Joue en boucle le motif ouvert (L pour changer)': 'Loops the open pattern (L to switch)', 'Joue toute la playlist (L pour changer)': 'Plays the whole playlist (L to switch)', 'Motif': 'Pattern', 'Morceau': 'Song',

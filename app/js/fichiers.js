@@ -3,6 +3,7 @@ import { etat, echantillons, reglagesEffets, charger, projetVide, nouveauCanal, 
 import { avis, dialogue } from './ui.js';
 import { sonParId } from './sons.js';
 import { lireReglages } from './effets.js';
+import { wav24 } from './wav.js';
 import { t } from './langue.js';
 
 const { pont } = window, TAILLE_MAX = 80 * 1024 * 1024;
@@ -95,8 +96,4 @@ export async function lireAudio(fichiers) {
   const l = []; for (const f of fichiers) { if (f.size > TAILLE_MAX) { avis(t('{nom} est trop lourd (80 Mo au plus).', { nom: f.name })); continue; } const nom = f.name.replace(/\.[^.]+$/, '').slice(0, 40); try { l.push({ cle: await garderSon(new Uint8Array(await f.arrayBuffer()), nom), nom }); } catch (e) { console.info(e); avis(t('{nom} n’est pas un fichier audio lisible.', { nom: f.name })); } } return l;
 }
 /** Une prise au micro devient un fichier WAV en 24 bits, gardé avec le projet. */
-export function poserPrise(voies, debit, nom) {
-  const n = voies[0].length, k = voies.length, o = new Uint8Array(44 + n * k * 3), v = new DataView(o.buffer), mot = (p, s) => { for (let i = 0; i < 4; i++) o[p + i] = s.charCodeAt(i); };
-  mot(0, 'RIFF'); v.setUint32(4, 36 + n * k * 3, true); mot(8, 'WAVE'); mot(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, k, true); v.setUint32(24, debit, true); v.setUint32(28, debit * k * 3, true); v.setUint16(32, k * 3, true); v.setUint16(34, 24, true); mot(36, 'data'); v.setUint32(40, n * k * 3, true);
-  let p = 44; for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) { const x = Math.round(Math.max(-1, Math.min(1, voies[c][i])) * 8388607); o[p++] = x & 255; o[p++] = x >> 8 & 255; o[p++] = x >> 16 & 255; } return garderSon(o, nom);
-}
+export const poserPrise = (voies, debit, nom) => garderSon(wav24(voies, debit), nom);

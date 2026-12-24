@@ -1,5 +1,5 @@
 // Vérifie l'application fabriquée : elle s'ouvre (cachée et sans son), répond, fait tourner un effet, puis ne laisse rien tourner une fois fermée.
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,4 +15,4 @@ const effets = () => (execFileSync('tasklist', ['/FI', 'IMAGENAME eq nexus-vst.e
 await js(`(window.pont.effets.lire().then(() => essai.ajouterEffet(essai.etat.projet.pistes[0], { cle: 'Essai.vst3', nom: 'Essai' }, false)), 1)`); let effet; for (let i = 0; i < 80 && !effet; i++) { await attendre(100); effet = await js(`!!essai.etatEffets()[0]?.pret`); } const midi = await js(`navigator.requestMIDIAccess().then(() => true, () => false)`), pendant = effets();
 spawn('taskkill', ['/PID', String(p.pid)]); // demande de fermeture normale de Windows, comme la croix de la fenêtre
 for (let i = 0; i < 50 && fini === null; i++) await attendre(100);
-await attendre(600); const reste = effets(); const ok = effet && midi && pendant === avant + 1 && reste === avant && vu === 'Sans titre – Nexus Music | 6 sons | logo 192' && fini === 0 && fs.existsSync(path.join(donnees, 'session.json')); console.log(ok ? 'Application fabriquée : ouverte, vérifiée et bien fermée.' : `RATÉ : ${vu}, sortie ${fini}, effet ${effet} (${avant}, ${pendant}, ${reste}), midi ${midi}`); if (fini === null) p.kill(); process.exit(ok ? 0 : 1);
+await attendre(600); const reste = effets(), essaiMp3 = path.join(donnees, 'essai.mp3'), mp3 = spawnSync(path.join(path.dirname(exe), 'resources', 'nexus-mp3.exe'), [essaiMp3, '48000'], { input: Buffer.alloc(192000) }).status === 0 && fs.statSync(essaiMp3).size > 20000; const ok = effet && mp3 && midi && pendant === avant + 1 && reste === avant && vu === 'Sans titre – Nexus Music | 6 sons | logo 192' && fini === 0 && fs.existsSync(path.join(donnees, 'session.json')); console.log(ok ? 'Application fabriquée : ouverte, vérifiée et bien fermée.' : `RATÉ : ${vu}, sortie ${fini}, effet ${effet} (${avant}, ${pendant}, ${reste}), midi ${midi}, mp3 ${mp3}`); if (fini === null) p.kill(); process.exit(ok ? 0 : 1);

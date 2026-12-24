@@ -1,6 +1,6 @@
 // Partie Windows : la fenêtre, les fichiers de projet et la sauvegarde automatique.
-const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
-const fs = require('fs/promises'), { readFileSync } = require('fs'), path = require('path');
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell } = require('electron');
+const fs = require('fs/promises'), { readFileSync } = require('fs'), path = require('path'), { spawn } = require('child_process');
 
 const essai = process.env.NEXUS_MUSIC_ESSAI; // dossier de données à part pendant les essais, sans son
 if (essai) app.setPath('userData', essai);
@@ -57,10 +57,10 @@ else {
   app.on('window-all-closed', () => app.quit()); // rien ne reste en arrière-plan
 }
 
+const propre = (nom) => String(nom || 'Sans titre').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim() || 'Sans titre';
 ipcMain.handle('projet:enregistrer', async (_, { chemin, nom, contenu, titre, genre }) => {
   if (!chemin) {
-    const propre = String(nom || 'Sans titre').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim() || 'Sans titre';
-    const r = await dialog.showSaveDialog(fenetre, { title: titre, defaultPath: path.join(app.getPath('music'), `${propre}.${EXT}`), filters: filtres(genre) });
+    const r = await dialog.showSaveDialog(fenetre, { title: titre, defaultPath: path.join(app.getPath('music'), `${propre(nom)}.${EXT}`), filters: filtres(genre) });
     if (r.canceled) return null;
     chemin = r.filePath;
   }
@@ -73,6 +73,21 @@ ipcMain.handle('projet:ouvrir', async (_, { titre, genre }) => {
   if (r.canceled) return null;
   return { chemin: r.filePaths[0], nom: path.basename(r.filePaths[0], path.extname(r.filePaths[0])), contenu: await fs.readFile(r.filePaths[0], 'utf8') };
 });
+
+/* ---------- export du morceau ---------- */
+let cible = null; // la page n'écrit que là où l'utilisateur l'a dit dans la fenêtre de Windows
+ipcMain.handle('export:choisir', async (_, { nom, format, titre, genre }) => {
+  const ext = format === 'mp3' ? 'mp3' : 'wav', r = await dialog.showSaveDialog(fenetre, { title: titre, defaultPath: path.join(cible ? path.dirname(cible.chemin) : app.getPath('music'), `${propre(nom)}.${ext}`), filters: [{ name: String(genre), extensions: [ext] }] }); if (r.canceled) return null;
+  const chemin = path.extname(r.filePath).toLowerCase() === `.${ext}` ? r.filePath : `${r.filePath}.${ext}`; cible = { chemin, ext }; return { nom: path.basename(chemin) };
+});
+/** Un WAV arrive tout fait ; pour un MP3, la page donne le son et un petit programme se sert de l'encodeur de Windows. */
+ipcMain.handle('export:ecrire', async (_, octets, debit) => {
+  const { chemin, ext } = cible, o = Buffer.from(octets.buffer, octets.byteOffset, octets.byteLength); if (ext === 'wav') { await ecrire(chemin, o); return o.length; }
+  const tmp = `${chemin}.tmp`, mp3 = app.isPackaged ? path.join(process.resourcesPath, 'nexus-mp3.exe') : path.join(__dirname, 'hote', 'fait', 'nexus-mp3.exe'); await fs.writeFile(tmp, ''); // un dossier interdit se voit ici, pas dans l'encodeur
+  try { await new Promise((ok, non) => { const p = spawn(mp3, [tmp, String(Number(debit))], { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true }); let dit = ''; p.stderr.on('data', (d) => { dit += d; }); p.on('error', (e) => non(new Error(`MP3 : ${e.message}`))); p.on('exit', (c) => (c ? non(new Error(`MP3 : sortie ${c}, ${dit}`)) : ok())); p.stdin.on('error', () => {}); p.stdin.end(o); }); await fs.rename(tmp, chemin); } catch (e) { await fs.unlink(tmp).catch(() => {}); throw e; }
+  return (await fs.stat(chemin)).size;
+});
+ipcMain.on('export:montrer', () => { if (cible && !essai) shell.showItemInFolder(cible.chemin); });
 
 ipcMain.handle('session:lire', () => fs.readFile(donnees('session.json'), 'utf8').catch(() => null));
 ipcMain.handle('session:ecrire', (_, contenu) => ecrire(donnees('session.json'), String(contenu)));

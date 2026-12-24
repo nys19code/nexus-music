@@ -27,9 +27,8 @@ Les panneaux se déplacent en glissant leur titre (ou leur bouton) : près d'un 
 - **Bibliothèque** : les sons intégrés et ceux des dossiers de l'ordinateur, rangés par genre d'après leur nom. Import de drum packs (dossier ou `.zip`), filtres par style, recherche, écoute aux flèches, tempo et tonalité affichés. Un son se glisse sur une ligne du channel rack (il la remplace), à côté (il s'ajoute) ou sur une piste. Au premier lancement, `Documents\FL` est ajouté s'il existe.
 - **Paramètres** : thème clair ou sombre, couleur au choix, langue (français ou anglais), sortie et entrée son, débits, clavier MIDI.
 - Les sons de l'ordinateur ne sont jamais modifiés ; ceux que l'on utilise sont copiés dans le projet.
+- **Export** : le morceau, ou le passage en boucle, en WAV (24 bits) ou en MP3 (320 kbit/s). Il est calculé plus vite qu'en direct, avec les plugins et le mixage, exactement comme à l'écoute. Menu du projet, en haut à gauche.
 - Annuler et refaire, projets `.nxm` (sons compris), sauvegarde automatique.
-
-Pas encore d'export du morceau.
 
 ## Raccourcis
 
@@ -42,6 +41,7 @@ Pas encore d'export du morceau.
 | F6, F7, F9 | Channel rack, piano roll, mixage |
 | F8, F10, F12 | Bibliothèque, plugins, instruments |
 | P, E, D, C | Crayon, sélection, gomme, ciseaux |
+| Ctrl + E | Exporter en audio |
 | Ctrl + , | Paramètres |
 | Clic droit | Le menu d'un clip ou d'un motif ; effacer dans le channel rack et le piano roll |
 | Maj + glisser | Copier |
@@ -57,7 +57,7 @@ Il faut [Node.js](https://nodejs.org) 22 ou plus récent.
 ```
 npm install
 npm run demarrer     # ouvre l'application
-npm run hote         # compile le programme qui fait tourner les plugins (outils C++ de Visual Studio)
+npm run hote         # compile les programmes des plugins et du MP3 (outils C++ de Visual Studio)
 npm run essais       # essais complets, sans fenêtre ni son
 npm run fabriquer    # crée Application/Nexus Music.exe
 ```

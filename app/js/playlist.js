@@ -255,7 +255,7 @@ export class Playlist {
       const X = this.x(c.t), L = c.d * this.px, i = rangs.get(c.piste), y = this.y(i); if (X > l || X + L < 0 || y > h || y < REGLE - this.hp) continue; const t = p.pistes[i], eteint = t.muet || (solo && !t.solo);
       if (c.audio) audio(c, X, y, L, 1, this.choix.has(c), eteint); else motif(motifParId(c.motif), X, y, L, c.o, 1, this.choix.has(c), eteint);
     }
-    if (this.survol && !this.geste) { const m = motifActif(); motif(m, this.x(this.survol.t), this.y(this.survol.rang), longueur(m) * this.px, 0, .45); }
+    if (this.survol && !this.geste && !f) { const m = motifActif(); motif(m, this.x(this.survol.t), this.y(this.survol.rang), longueur(m) * this.px, 0, .45); }
     if (f?.d) f.noms.forEach((nom, i) => cadre(this.x(f.t), this.y(f.rang + i), f.d * this.px, f.couleur, nom, .6, false, () => {}));
     if (this.prise) { // ce qui s'enregistre, au fur et à mesure
       const { piste, t0, niveaux, parTick } = this.prise, i = rangs.get(piste), X = this.x(t0), L = (this.moteur.tick() - t0) * this.px; if (i != null && L > 1) cadre(X, this.y(i), L, '#E0524D', this.prise.nom, 1, false, (Y, H) => { x.fillStyle = trace('#E0524D'); const large = Math.max(1, this.px / parTick); niveaux.forEach((v, j) => { const a = X + j / parTick * this.px; if (a > -large && a < l) x.fillRect(a, Y + H / 2 * (1 - v), Math.max(1, large - .5), Math.max(1, H * v)); }); });

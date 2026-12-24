@@ -7,7 +7,7 @@ import { tenirPlugin } from './glisser.js';
 import { ajouterEffet } from './effets.js';
 import { t } from './langue.js';
 
-const DEPART = /^(vox fx|master|auto-tune pro)$/i;
+const DEPART = /^(vox fx|master|diapason)$/i;
 let trouves = [], pret = true, lu = false, playlist;
 const montres = () => (preferences.plugins ? trouves.filter((p) => preferences.plugins.includes(p.cle)) : trouves.filter((p) => DEPART.test(p.nom)));
 function choisir(cles) { preferences.plugins = cles; garderPreferences(); dessiner(); }

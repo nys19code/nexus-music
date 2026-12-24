@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('pont', {
   ecrireSon: (id, octets) => ipcRenderer.invoke('son:ecrire', id, octets),
   bibliotheque: { lire: () => ipcRenderer.invoke('biblio:lire'), ajouter: (p) => ipcRenderer.invoke('biblio:ajouter', p), retirer: (d) => ipcRenderer.invoke('biblio:retirer', d), son: (d, rel) => ipcRenderer.invoke('biblio:son', d, rel), importerPack: (p) => ipcRenderer.invoke('biblio:pack', p), packDepose: (f) => ipcRenderer.invoke('biblio:pack-depose', webUtils.getPathForFile(f)) },
   effets: { lire: () => ipcRenderer.invoke('effets:lire') },
+  export: { choisir: (p) => ipcRenderer.invoke('export:choisir', p), ecrire: (octets, debit) => ipcRenderer.invoke('export:ecrire', octets, debit), montrer: () => ipcRenderer.send('export:montrer') },
   theme: (t) => ipcRenderer.send('theme', t),
   rangerSons: (gardes) => ipcRenderer.invoke('son:ranger', gardes),
   avantFermeture: (fn) => ipcRenderer.on('avant-fermeture', async () => { try { await fn(); } finally { ipcRenderer.send('ferme'); } }),

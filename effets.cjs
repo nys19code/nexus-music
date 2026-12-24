@@ -23,10 +23,10 @@ module.exports = function installerEffets({ fenetre, essai }) {
 
   /** Le son passe par un fil à part, pour qu'une fenêtre de Windows occupée ne le coupe jamais. */
   function ouvrirFil() { if (fil) return fil; const f = fil = utilityProcess.fork(path.join(__dirname, 'effets-fil.cjs'), [], { serviceName: 'Nexus Music – effets' }); f.on('exit', () => { if (fil === f) fil = null; }); return f; }
-  ipcMain.on('effet:ouvrir', async (e, { plugin, debit, titre }) => {
+  ipcMain.on('effet:ouvrir', async (e, { plugin, debit, titre, horsLigne }) => {
     const ports = e.ports; if (!connus.size) await chercher(); const nom = String(plugin).toLowerCase().split('/').pop(), p = connus.get(plugin) ?? [...connus.values()].find((x) => x.cle.toLowerCase().split('/').pop() === nom), f = fenetre();
     if (!p || !f) { ports[1].postMessage({ type: 'X', texte: 'absent' }); return; }
-    ouvrirFil().postMessage({ hote, fichier: p.fichier, debit: Number(debit), titre: String(titre).slice(0, 120), parent: process.pid, fenetre: f.getNativeWindowHandle().readBigUInt64LE().toString() }, ports);
+    ouvrirFil().postMessage({ hote, fichier: p.fichier, debit: Number(debit), horsLigne: !!horsLigne, titre: String(titre).slice(0, 120), parent: process.pid, fenetre: f.getNativeWindowHandle().readBigUInt64LE().toString() }, ports);
   });
   app.on('will-quit', () => fil?.kill());
 };
