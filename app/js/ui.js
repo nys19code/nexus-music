@@ -11,6 +11,10 @@ export function creer(balise, attributs = {}, ...enfants) {
   e.append(...enfants.filter((x) => x != null)); return e;
 }
 
+const etouffer = (e) => { e.preventDefault(); e.stopPropagation(); };
+/** À la fin d'un glisser : le relâcher ne doit pas compter comme un clic. */
+export function sansClic() { addEventListener('click', etouffer, { capture: true, once: true }); setTimeout(() => removeEventListener('click', etouffer, true)); }
+
 /** Appelle fn tout le long du trajet de la souris : un geste rapide ne saute rien. */
 export function trajet(a, b, fn, ecart = 7) { const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / ecart)); for (let i = 1; i <= n; i++) fn({ x: a.x + (b.x - a.x) * i / n, y: a.y + (b.y - a.y) * i / n }); }
 

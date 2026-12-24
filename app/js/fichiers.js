@@ -1,6 +1,7 @@
 // Projets, sons importés et sauvegarde automatique.
 import { etat, echantillons, charger, projetVide, nouveauCanal, valider, signaler, nommer } from './modele.js';
 import { avis, dialogue } from './ui.js';
+import { sonParId } from './sons.js';
 import { t } from './langue.js';
 
 const { pont } = window, TAILLE_MAX = 80 * 1024 * 1024;
@@ -62,10 +63,12 @@ export async function ouvrir() {
   } catch (e) { console.error(e); avis(t('Ce fichier n’est pas un projet Nexus Music.')); }
 }
 
+/** Vrai tant que le canal porte le nom de son son : il change alors avec lui. Un nom tapé à la main reste. */
+export const nomAutomatique = (c) => [t(sonParId(c.son)?.nom ?? ''), echantillons.get(c.son)?.nom].includes(c.nom);
 /** Garde une copie du son avec le projet, puis crée un canal ou change le son d'un canal. */
 async function poser(octets, titre, { remplacer = null, couleur } = {}) {
   const cle = 'fichier:' + [...new Uint8Array(await crypto.subtle.digest('SHA-1', octets))].map((b) => b.toString(16).padStart(2, '0')).join(''), nom = titre.slice(0, 40);
-  await recevoir(cle, nom, octets); if (remplacer && etat.projet.canaux.includes(remplacer)) { remplacer.son = cle; remplacer.nom = nom; if (couleur) remplacer.couleur = couleur; } else { const c = nouveauCanal(cle, { nom, ...(couleur ? { couleur } : {}) }); etat.projet.canaux.push(c); etat.canal = c.id; }
+  await recevoir(cle, nom, octets); if (remplacer && etat.projet.canaux.includes(remplacer)) { if (nomAutomatique(remplacer)) { remplacer.nom = nom; if (couleur) remplacer.couleur = couleur; } remplacer.son = cle; } else { const c = nouveauCanal(cle, { nom, ...(couleur ? { couleur } : {}) }); etat.projet.canaux.push(c); etat.canal = c.id; }
 }
 export async function ajouterSon(octets, nom, options) { await poser(octets, nom, options); valider('canaux', 'canal'); }
 

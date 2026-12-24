@@ -19,8 +19,8 @@ export function installerRack(m, a) {
 
 const xPas = (i) => i * largeur + Math.floor(i / 4) * 8;
 export function mesurer() {
-  const n = motifActif().mesures * 16, place = $('#rack').clientWidth - 372 - 28;
-  largeur = borne(Math.floor((place - (Math.min(n, 32) / 4 - 1) * 8) / Math.min(n, 32)), 26, 50);
+  const n = motifActif().mesures * 16, large = $('#rack').clientWidth, fixe = large < 780 ? 312 : 372, place = large - fixe - 28;
+  largeur = borne(Math.floor((place - (Math.min(n, 32) / 4 - 1) * 8) / Math.min(n, 32)), 22, 50); boite.style.setProperty('--fixe', `${fixe}px`);
   boite.style.setProperty('--pas', `${largeur}px`); boite.style.setProperty('--long', `${xPas(n) - 8}px`);
   for (const c of etat.projet.canaux) peindre(c);
 }
@@ -44,7 +44,7 @@ function rangee(c, n) {
     petit('M', 'muet', 'Couper ce son'), petit('S', 'solo', 'Écouter ce son seul'),
     creer('div', { class: 'nom', role: 'button', tabindex: 0, 'aria-label': t('Écouter {nom}', { nom: c.nom }), 'data-aide': 'Clic : écouter. Double-clic : renommer', onkeydown: (e) => { if (e.key === 'Enter') { choisirCanal(c); moteur.apercu(c); } }, onclick: () => { choisirCanal(c); moteur.apercu(c); }, ondblclick: () => renommer(texte, c.nom, (v) => { c.nom = v; valider('canaux'); }) }, creer('i'), texte),
     regler(t('Volume'), 'volume', 0, 1.25, .8, pourcent), regler(t('Position'), 'pan', -1, 1, 0, cote),
-    creer('button', { class: 'rond', 'aria-label': t('{nom} : {valeur}', { nom: t('Piano roll'), valeur: c.nom }), 'data-aide': 'Ouvrir ce son dans le piano roll', onclick: () => { choisirCanal(c); actions.onglet('piano'); }, html: icone('touches') }),
+    creer('button', { class: 'rond', 'aria-label': t('{nom} : {valeur}', { nom: t('Piano roll'), valeur: c.nom }), 'data-aide': 'Ouvrir ce son dans le piano roll', onclick: () => { choisirCanal(c); actions.ouvrir('piano'); }, html: icone('touches') }),
     creer('button', { class: 'rond', 'aria-label': t('{nom} : {valeur}', { nom: t('Options'), valeur: c.nom }), 'data-aide': 'Options de ce son', 'aria-haspopup': 'menu', onclick: (e) => options(c, e.currentTarget, texte), html: icone('plus-options') })), pas);
   r.classList.toggle('eteint', eteint(c)); return r;
 }
@@ -90,7 +90,7 @@ function gestes() {
   const doser = (b, e) => { const n = notesDe(motifActif(), canalDe(b).id).find((x) => x.t === b.dataset.pas * PAS); if (!n) return; const r = b.getBoundingClientRect(); n.v = borne(1 - (e.clientY - r.top) / r.height, .05, 1); b.style.setProperty('--v', n.v); };
   boite.addEventListener('contextmenu', (e) => e.preventDefault());
   boite.addEventListener('pointerdown', (e) => {
-    if (e.target.tagName === 'CANVAS') { const c = canalDe(e.target); choisirCanal(c); actions.onglet('piano'); return; }
+    if (e.target.tagName === 'CANVAS') { const c = canalDe(e.target); choisirCanal(c); actions.ouvrir('piano'); return; }
     const b = e.target.closest('[data-pas]'); if (!b || e.button === 1) return;
     e.preventDefault(); const c = canalDe(b), allume = b.classList.contains('oui'); choisirCanal(c);
     if (force && !e.button) { if (!allume) { basculerPas(motifActif(), c.id, +b.dataset.pas, true); peindre(c); } geste = { force: true, rangee: b.closest('.rangee'), y: e.clientY }; doser(b, e); }
@@ -112,5 +112,5 @@ export function suivreRack(tick, visible) {
   if (!tete) return; const i = visible ? Math.floor(tick / PAS) : -1; if (i === dernier) return; dernier = i;
   tete.hidden = i < 0; if (i < 0) return;
   tete.style.transform = `translateX(${xPas(i)}px)`;
-  const z = $('#rack'), x = xPas(i); if (moteur.enLecture && z.scrollWidth > z.clientWidth + 4 && (x < z.scrollLeft || x + largeur > z.scrollLeft + z.clientWidth - 380)) z.scrollLeft = Math.max(0, x - 8);
+  const z = $('#rack'), x = xPas(i); if (moteur.enLecture && z.scrollWidth > z.clientWidth + 4 && (x < z.scrollLeft || x + largeur > z.scrollLeft + z.clientWidth - 320)) z.scrollLeft = Math.max(0, x - 8);
 }
