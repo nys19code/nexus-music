@@ -15,7 +15,7 @@ Un studio de musique pour Windows : la façon de travailler de FL Studio (des mo
 - **Piano roll** : poser, déplacer, allonger, couper et copier des notes. Aide aux gammes, accords en un clic, notes des autres sons en gris.
 - **Playlist** : 24 pistes, et autant qu'on veut en plus. Poser les motifs sur des pistes, les répéter en tirant leur bord, les couper, les copier. Boucle sur un passage.
 - **Paramètres** : sortie et entrée son, leurs débits, langue (français ou anglais).
-- **Bibliothèque** : 73 sons intégrés, calculés par l'application, et tous ceux des dossiers de l'ordinateur que l'on choisit, rangés par genre d'après leur nom. Recherche, écoute aux flèches, tempo et tonalité affichés. Au premier lancement, `Documents\FL` est ajouté s'il existe.
+- **Bibliothèque** : 73 sons intégrés, calculés par l'application, et tous ceux des dossiers de l'ordinateur que l'on choisit, rangés par genre d'après leur nom. Filtres par style (Jersey, Drill, Boom bap, Trap…) devinés d'après le nom des packs et corrigeables, recherche, écoute aux flèches, tempo et tonalité affichés. Chaque son a un nom unique à l'écran ; les fichiers gardent le leur. Au premier lancement, `Documents\FL` est ajouté s'il existe.
 - Les sons de l'ordinateur ne sont jamais modifiés ; ceux que l'on utilise sont copiés dans le projet.
 - Annuler et refaire, projets `.nxm` (sons importés compris), sauvegarde automatique.
 
