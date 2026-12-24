@@ -1,0 +1,30 @@
+// Ouvre l'application cachée, sans son et avec des données à part, puis la pilote avec de vrais clics et de vraies touches.
+const os = require('os'), fs = require('fs'), path = require('path');
+const donnees = process.env.NEXUS_MUSIC_ESSAI ??= fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-music-essai-'));
+const { app, BrowserWindow } = require('electron');
+require('../principal.cjs');
+const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
+
+module.exports = async function piloter(scenario) {
+  await app.whenReady(); await attendre(50);
+  const f = BrowserWindow.getAllWindows()[0], w = f.webContents, erreurs = []; f.setContentSize(1440, 860);
+  w.on('console-message', (e) => { if (/^ResizeObserver loop/.test(e.message)) return; /* simple avis de Chromium, sans effet */ if (e.level === 'error' || e.level === 'warning') erreurs.push(`${e.message} (${e.sourceId?.split('/').pop()}:${e.lineNumber})`); });
+  const js = (code) => w.executeJavaScript(`(async () => (${code}))()`);
+  const souris = (type, x, y, o = {}) => w.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: o.button ?? 'left', clickCount: o.n ?? (type === 'mouseMove' ? 0 : 1), modifiers: [...(o.mod ?? []), ...(o.tenu ? [`${o.button ?? 'left'}ButtonDown`] : [])] });
+  const p = {
+    js, attendre, erreurs, donnees, w, f,
+    async clic(x, y, o = {}) { souris('mouseMove', x, y, o); await attendre(15); souris('mouseDown', x, y, o); await attendre(15); souris('mouseUp', x, y, o); await attendre(50); },
+    async double(x, y) { await p.clic(x, y); souris('mouseDown', x, y, { n: 2 }); souris('mouseUp', x, y, { n: 2 }); await attendre(60); },
+    async glisser(a, b, o = {}) { souris('mouseMove', ...a, o); await attendre(15); souris('mouseDown', ...a, o); for (let i = 1; i <= 8; i++) { await attendre(12); souris('mouseMove', a[0] + (b[0] - a[0]) * i / 8, a[1] + (b[1] - a[1]) * i / 8, { ...o, tenu: true }); } await attendre(20); souris('mouseUp', ...b, o); await attendre(60); },
+    async survoler(x, y) { souris('mouseMove', x, y); await attendre(60); },
+    async touche(keyCode, ...modifiers) { w.sendInputEvent({ type: 'keyDown', keyCode, modifiers }); if (keyCode.length === 1 && !modifiers.length) w.sendInputEvent({ type: 'char', keyCode }); w.sendInputEvent({ type: 'keyUp', keyCode, modifiers }); await attendre(60); },
+    centre: (sel) => js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`),
+    async cliquer(sel, o) { await p.clic(...await p.centre(sel), o); },
+    async capture(fichier) { await attendre(120); await w.capturePage(); w.invalidate(); await attendre(120); fs.writeFileSync(fichier, (await w.capturePage()).toPNG()); },
+  };
+  const garde = setTimeout(() => { console.error('Essai trop long, arrêt.'); app.exit(2); }, 150000);
+  let code = 0;
+  try { for (let i = 0; i < 100 && !(await js('document.body?.dataset.pret === "1"').catch(() => false)); i++) await attendre(100); code = (await scenario(p)) ? 1 : 0; } catch (e) { console.error(e); code = 1; }
+  if (erreurs.length) console.log('Messages de la page :\n' + erreurs.join('\n'));
+  clearTimeout(garde); app.exit(code);
+};
