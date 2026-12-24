@@ -18,7 +18,7 @@ export const EN = {
   'Répéter un passage de la playlist : règle-le avec la bande au-dessus des mesures': 'Repeat part of the playlist: set it with the strip above the bars', 'Volume général': 'Master volume', 'Paramètres (Ctrl+,)': 'Settings (Ctrl+,)',
   // playlist
   'Playlist': 'Playlist', 'Motifs': 'Patterns', 'Nouveau': 'New', 'Outil de la playlist': 'Playlist tool', 'Grille': 'Grid', 'Grille : où se calent les clips': 'Grid: where clips snap', 'Dézoomer (Ctrl + molette)': 'Zoom out (Ctrl + wheel)', 'Zoomer (Ctrl + molette)': 'Zoom in (Ctrl + wheel)',
-   'Piste': 'Track', 'Crée un rythme dans le channel rack, puis clique ici pour le poser.': 'Make a beat in the channel rack, then click here to place it.', 'Ouvrir le channel rack': 'Open the channel rack', 'Écouter un exemple': 'Listen to an example', 'Taille des panneaux': 'Panel size',
+   'Piste': 'Track', 'Ouvrir le channel rack': 'Open the channel rack', 'Écouter un exemple': 'Listen to an example', 'Taille des panneaux': 'Panel size',
   'Crayon': 'Pencil', 'Sélection': 'Select', 'Gomme': 'Eraser', 'Couper': 'Cut', 'Mesure': 'Bar', 'Temps': 'Beat', 'Pas': 'Step', 'Libre': 'Free', 'Boucle': 'Loop',
   'Couper cette piste': 'Mute this track', 'Écouter cette piste seule': 'Solo this track', 'Vider la piste': 'Clear track', 'Supprimer la piste': 'Delete track', 'Supprimer le motif': 'Delete pattern', 'Ouvrir {nom}': 'Open {nom}', '1 mes.': '1 bar', '{n} mes.': '{n} bars',
   // éditeur
