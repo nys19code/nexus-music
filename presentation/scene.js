@@ -1,7 +1,7 @@
 // La présentation de Nexus Music. Tout dépend du seul temps « b », compté en battements (140 par minute) :
 // window.seek(secondes) dessine n'importe quelle image. Les pas, les notes et les niveaux sont ceux de la musique que l'on entend.
 import { TEMPO, FIN, CANAUX, NOTES, TOUR, MONTEES, BLOCS, PISTES, KIT, COURBES, tourne } from './morceau.mjs';
-const SYSTEMES = ['Windows']; // ajouter 'Mac' quand son installateur sera en ligne
+const SYSTEMES = ['Windows', 'Mac'];
 const stage = document.querySelector('#stage'), W = 1920, H = 1080;
 
 /* ---------- outils ---------- */

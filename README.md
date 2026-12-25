@@ -10,7 +10,7 @@ Tout est là dès le départ : les sons et les 126 instruments de Nexus Music, e
 
 Pour Mac, le code est prêt mais l’installateur n’est pas encore fabriqué. Cette première version n’aura pas les plugins, qui n’existent que pour Windows, et exportera en M4A au lieu du MP3.
 
-https://github.com/user-attachments/assets/10069cca-8eee-4bcd-9783-db9d11de3224
+https://github.com/user-attachments/assets/87271a84-854b-4316-911a-cae16d976a90
 
 [Télécharger la vidéo en pleine qualité](presentation/Nexus%20Music%20-%20pr%C3%A9sentation.mp4?raw=true) (1 minute, Full HD, 23 Mo)
 
