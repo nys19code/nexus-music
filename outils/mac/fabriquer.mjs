@@ -18,7 +18,7 @@ const [fait] = await packager({
   ignore: [/^\/(outils|captures|presentation|hote|plugins|plugins-mac|installateurs|Application[^/]*|node_modules|\.git|\.github|\.gitignore|\.gitattributes|README\.md|package-lock\.json)($|\/)/, /^\/app\/logo\/original\.png$/, /^\/app\/logo\/icone\.ico$/],
 });
 const app = path.join(fait, 'Nexus Music.app'), exe = path.join(app, 'Contents', 'MacOS', 'Nexus Music');
-for (const f of fs.readdirSync(path.join(app, 'Contents', 'Resources'))) if (/\.lproj$/.test(f) && !/^(fr|en)\.lproj$/.test(f)) fs.rmSync(path.join(app, 'Contents', 'Resources', f), { recursive: true });
+for (const f of fs.readdirSync(path.join(app, 'Contents', 'Resources'))) if (/\.lproj$/.test(f) && !/^(fr|en|ja|nl)\.lproj$/.test(f)) fs.rmSync(path.join(app, 'Contents', 'Resources', f), { recursive: true });
 // Les effets et le programme qui les fait tourner : déjà faits pour les deux processeurs, ils entrent une fois l'application assemblée.
 const dedans = path.join(app, 'Contents', 'Resources'); lancer('/usr/bin/ditto', path.join(racine, 'plugins-mac'), path.join(dedans, 'plugins')); fs.copyFileSync(path.join(racine, 'plugins', 'Licences.txt'), path.join(dedans, 'Licences.txt')); lancer('/usr/bin/ditto', path.join(racine, 'hote', 'fait', 'nexus-vst'), path.join(dedans, 'nexus-vst'));
 for (const n of ['Diapason', 'VOX FX', 'MASTER']) { const v = path.join(dedans, 'plugins', `${n}.vst3`), b = path.join(v, 'Contents', 'MacOS', n); if (fs.statSync(b).size < 1e6) throw new Error(`${n} n'est pas là : lance d'abord git lfs pull`); fs.chmodSync(b, 0o755); lancer('/usr/bin/codesign', '--verify', '--strict', v); }
@@ -29,7 +29,7 @@ const puces = lancer('/usr/bin/lipo', '-archs', exe); for (const f of [exe, path
 async function essayer(programme) {
   const a = await ouvrirApplication(programme), tournent = () => { try { return lancer('/usr/bin/pgrep', '-x', 'nexus-vst').split('\n').length; } catch { return 0; } };
   try {
-    const vu = await a.js(`[document.title, document.querySelectorAll('.rangee').length, document.documentElement.classList.contains('mac')].join()`), modele = await a.js(`window.pont.instruments.modele('Essai').then((r) => r.liste.length)`), note = await a.js(`!!essai.moteur.apercu(essai.etat.projet.canaux[0], 60)`), effets = await essayerEffets(a.js), pendant = tournent();
+    const vu = await a.js(`[document.title, document.querySelectorAll('.rangee').length, document.documentElement.classList.contains('mac')].join()`), modele = await a.js(`window.pont.instruments.modele('Essai').then((r) => r.liste.length)`), note = await a.js(`!!essai.moteur.apercu(essai.etat.projet.canaux[0], 60)`), effets = await essayerEffets(a.js), pendant = (await jusqua(() => tournent() === 3 && 3, 30000)) ?? tournent(); // au premier démarrage, d'autres programmes demandent un instant à chaque plugin ce qu'il est
     a.p.kill('SIGTERM'); await jusqua(() => a.sortie() !== null); await jusqua(() => !tournent(), 3000); const garde = fs.existsSync(path.join(a.donnees, 'session.json')); if (!/^(Sans titre|Untitled) – Nexus Music,6,true$/.test(vu) || modele !== 1 || !note || effets || pendant !== 3 || tournent() || a.sortie() === null || !garde) throw new Error(`Essai raté : ${vu}, modèle ${modele}, note ${note}, effets ${effets || 'bons'} (${pendant} pendant, ${tournent()} après), sortie ${a.sortie()}, session ${garde}\n${a.texte().slice(-1500)}`);
   } finally { if (a.sortie() === null) a.p.kill('SIGKILL'); }
 }

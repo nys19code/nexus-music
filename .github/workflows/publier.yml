@@ -51,10 +51,12 @@ jobs:
       - run: git lfs pull --include "plugins-mac/**" && mkdir -p vues && npm ci
       - run: npm run -s hote && npm run -s essais 2>&1 | tee vues/essais.txt; exit ${PIPESTATUS[0]}
         shell: bash
-      - run: npm run -s mac
+      - run: npm run -s mac 2>&1 | tee vues/fabrication.txt; exit ${PIPESTATUS[0]}
         if: ${{ !cancelled() }}
-      - run: node outils/essai-maj.mjs "installateurs/Installer Nexus Music (Mac).dmg"
+        shell: bash
+      - run: node outils/essai-maj.mjs "installateurs/Installer Nexus Music (Mac).dmg" 2>&1 | tee vues/mise-a-jour.txt; exit ${PIPESTATUS[0]}
         if: ${{ !cancelled() }}
+        shell: bash
       - name: Images à regarder, sur une branche à part
         if: always()
         run: |

@@ -55,11 +55,13 @@ module.exports = function installerEffets({ fenetre, essai, perso, dialog, image
   /* ---------- instrument ou effet ---------- */
   /** Un fichier et sa date : ce que l'on sait d'un plugin ne vaut plus s'il change. */
   const empreinte = async (f) => { const s = await fs.stat(f); return createHash('sha1').update(`${f.toLowerCase()}|${s.size}|${s.mtimeMs}`).digest('hex'); };
+  /** Les programmes qui examinent un plugin ne durent qu'un instant ; si l'on ferme l'application à ce moment-là, ils se ferment avec elle. */
+  const passagers = new Set(), suivre = (p) => { passagers.add(p); p.on('close', () => passagers.delete(p)); return p; };
   const genres = new Map(), carnet = () => path.join(images(), 'genres.json'); let genresLus = false, classement = null;
   async function lireGenres() { if (genresLus) return; genresLus = true; try { for (const [e, g] of Object.entries(JSON.parse(await fs.readFile(carnet(), 'utf8')))) if (typeof g?.instrument === 'boolean') genres.set(e, { instrument: g.instrument, nom: typeof g.nom === 'string' ? g.nom.slice(0, 60) : '' }); } catch { /* rien de noté */ } }
   /** Demande au plugin ce qu'il est, sans l'ouvrir. S'il ne répond pas, on le tient pour un effet. */
   const demander = async (f) => { const [programme, ...avant] = await lanceur(f); return new Promise((ok) => {
-    const p = spawn(programme, [...avant, f, '48000', '512', String(process.pid), 'Nexus Music', '0', 'genre'], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }), recu = [], garde = setTimeout(() => p.kill(), 20000); p.stdout.on('data', (d) => recu.push(d)); p.on('error', () => { clearTimeout(garde); ok(null); });
+    const p = suivre(spawn(programme, [...avant, f, '48000', '512', String(process.pid), 'Nexus Music', '0', 'genre'], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })), recu = [], garde = setTimeout(() => p.kill(), 20000); p.stdout.on('data', (d) => recu.push(d)); p.on('error', () => { clearTimeout(garde); ok(null); });
     p.on('close', () => { clearTimeout(garde); const b = Buffer.concat(recu); try { const n = b.readUInt32LE(0), r = b[4] === 75 ? JSON.parse(b.subarray(5, 4 + n).toString()) : null; ok({ instrument: !!r?.instrument, nom: String(r?.nom ?? '').trim().slice(0, 60) }); } catch { ok({ instrument: false, nom: '' }); } });
   }); };
   /** Classe les plugins que l'on ne connaît pas encore, trois à la fois, une fois pour toutes. */
@@ -74,7 +76,7 @@ module.exports = function installerEffets({ fenetre, essai, perso, dialog, image
   let file = Promise.resolve();
   /** Ouvre l'effet hors de l'écran le temps de photographier sa fenêtre. Renvoie l'image, ou ce que l'hôte a dit. */
   const photographier = async (f, [programme, ...avant] = [hote]) => new Promise((ok) => {
-    const p = spawn(programme, [...avant, f, '48000', '512', String(process.pid), 'Nexus Music', '0', 'image'], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }), recu = []; let trop = false; const garde = setTimeout(() => { trop = true; p.kill(); }, 20000); p.stdout.on('data', (d) => recu.push(d)); p.on('error', () => { clearTimeout(garde); ok({}); });
+    const p = suivre(spawn(programme, [...avant, f, '48000', '512', String(process.pid), 'Nexus Music', '0', 'image'], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })), recu = []; let trop = false; const garde = setTimeout(() => { trop = true; p.kill(); }, 20000); p.stdout.on('data', (d) => recu.push(d)); p.on('error', () => { clearTimeout(garde); ok({}); });
     p.on('close', () => { clearTimeout(garde); let t = Buffer.concat(recu), image = null, refus = '', charge = false; while (t.length >= 5) { const n = t.readUInt32LE(0), type = String.fromCharCode(t[4]), c = t.subarray(5, 4 + n); if (t.length < 4 + n) break; if (type === 'X') refus = c.toString(); if (type === 'O') charge = true; if (type === 'I') { const width = c.readUInt32LE(0), height = c.readUInt32LE(4), px = Buffer.from(c.subarray(8)); for (let i = 3; i < px.length; i += 4) px[i] = 255; image = nativeImage.createFromBitmap(px, { width, height }).resize({ width: Math.min(width, 480), quality: 'best' }).toPNG(); } t = t.subarray(4 + n); } if (!charge && !trop) refus ||= 'arrêt'; ok({ image, refus }); }); // arrêté sans un mot : il plante en s'ouvrant
   });
   /** L'image est faite une fois, puis gardée tant que le plugin ne change pas. */
@@ -118,5 +120,5 @@ module.exports = function installerEffets({ fenetre, essai, perso, dialog, image
     if (!p || !f) { ports[1].postMessage({ type: 'X', texte: 'absent' }); return; }
     ouvrirFil().postMessage({ hote: await lanceur(p.fichier), fichier: p.fichier, debit: Number(debit), horsLigne: !!horsLigne, titre: String(titre).slice(0, 120), menu: String(menu ?? '{nom}').slice(0, 200), parent: process.pid, fenetre: MAC ? f.getMediaSourceId().split(':')[1] : f.getNativeWindowHandle().readBigUInt64LE().toString() }, ports);
   });
-  app.on('will-quit', () => fil?.kill());
+  app.on('will-quit', () => { fil?.kill(); for (const p of passagers) p.kill(); });
 };
