@@ -178,6 +178,6 @@ maison.installerMaison({ quitter: async () => { await terminer(); if (moteur.enL
 transport(); reglages(); editeur(); aide();
 const demande = new URLSearchParams(location.search); if (demande.has('essai') && !demande.has('accueil')) maison.fermer(true);
 await installerParametres(moteur, { langue: (l) => { choisirLangue(l); langueChangee(); }, avantDebit: terminer, debitChange: () => { relancerEffets(); moteur.synchroniser(); prechauffer(); transport(); } }).catch((e) => console.error(e));
-installerJeu(moteur); const reprise = fichiers.reprendreSession(); if (!demande.has('essai') || demande.has('accueil')) await maison.commencer(reprise).catch((e) => { console.error(e); maison.fermer(true); }); await reprise; prechauffer(); requestAnimationFrame(image);
+installerJeu(moteur); const reprise = fichiers.reprendreSession(); if (!demande.has('essai') || demande.has('accueil')) await maison.commencer(reprise).catch((e) => { console.error(e); maison.fermer(true); }); await reprise; moteur.synchroniser(); prechauffer(); requestAnimationFrame(image);
 document.body.dataset.pret = '1';
 if (demande.has('essai')) window.essai = { maison, boutonsDe, commander, automatiser, creerAutomation, texteAuto, calculer, echantillons, jeu, jouer, lacher, recevoirMidi, ajouterEffet, etatEffets, lireReglages, ouvrirInstrument, basculerPrise, enregistre, appliquerTheme, ouvrir, ouvert, toutFermer, placer, etatPanneaux, etat, moteur, piano, playlist, Moteur, projetExemple, charger, valider, fichiers, motifActif };

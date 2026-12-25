@@ -27,6 +27,12 @@ jobs:
           name: vues-du-mac
           path: vues
           retention-days: 5
+      - name: Images à regarder, sur une branche à part
+        if: always()
+        run: |
+          mkdir petites && for f in vues/*.png; do sips -s format jpeg -Z 1300 "$f" --out "petites/$(basename "$f" .png).jpg" > /dev/null; done
+          cd petites && git init -q -b vues-mac && git add . && git -c user.name=essais -c user.email=essais@localhost commit -q -m "Images des essais sur Mac"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" vues-mac
       - name: Page de téléchargement
         env:
           GH_TOKEN: ${{ github.token }}
