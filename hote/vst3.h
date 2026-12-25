@@ -1,16 +1,28 @@
-// Juste ce qu'il faut des interfaces VST3 (Windows 64 bits) pour charger un effet, lui passer du son et montrer sa fenêtre.
+// Juste ce qu'il faut des interfaces VST3 (Windows et Mac, 64 bits) pour charger un effet, lui passer du son et montrer sa fenêtre.
 #pragma once
 #include <cstdint>
 #include <cstring>
 
+#ifndef _WIN32
+#define __stdcall
+#endif
 namespace vst {
 using tresult = int32_t; using TUID = char[16]; using TBool = uint8_t; using ParamID = uint32_t; using ParamValue = double; using FIDString = const char*; using String128 = char16_t[128];
+#ifdef _WIN32
 enum : tresult { kResultOk = 0, kResultFalse = 1, kNoInterface = (tresult)0x80004002, kInvalidArgument = (tresult)0x80070057, kNotImplemented = (tresult)0x80004001 };
+#else
+enum : tresult { kNoInterface = -1, kResultOk = 0, kResultFalse = 1, kInvalidArgument = 2, kNotImplemented = 3 };
+#endif
 
-/** Identifiant dans l'ordre d'octets de Windows (compatible COM). */
+/** Identifiant : sous Windows, dans l'ordre d'octets de COM ; ailleurs, dans l'ordre où on le lit. */
 struct Uid {
   char o[16];
-  constexpr Uid(uint32_t a, uint32_t b, uint32_t c, uint32_t d) : o{ (char)a, (char)(a >> 8), (char)(a >> 16), (char)(a >> 24), (char)(b >> 16), (char)(b >> 24), (char)b, (char)(b >> 8),
+  constexpr Uid(uint32_t a, uint32_t b, uint32_t c, uint32_t d) : o{
+#ifdef _WIN32
+    (char)a, (char)(a >> 8), (char)(a >> 16), (char)(a >> 24), (char)(b >> 16), (char)(b >> 24), (char)b, (char)(b >> 8),
+#else
+    (char)(a >> 24), (char)(a >> 16), (char)(a >> 8), (char)a, (char)(b >> 24), (char)(b >> 16), (char)(b >> 8), (char)b,
+#endif
     (char)(c >> 24), (char)(c >> 16), (char)(c >> 8), (char)c, (char)(d >> 24), (char)(d >> 16), (char)(d >> 8), (char)d } {}
   bool vaut(const void* x) const { return !memcmp(o, x, 16); }
 };

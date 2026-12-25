@@ -65,7 +65,7 @@ else {
   app.on('window-all-closed', () => app.quit()); // rien ne reste en arrière-plan
 }
 
-const musique = () => (essai ? donnees('Musique') : app.getPath('music')), perso = require('./perso.cjs')({ ipcMain, shell, musique, essai: !!essai, sans: commeMac ? ['plugins'] : [] }); app.whenReady().then(perso.preparer);
+const musique = () => (essai ? donnees('Musique') : app.getPath('music')), perso = require('./perso.cjs')({ ipcMain, shell, musique, essai: !!essai }); app.whenReady().then(perso.preparer);
 const propre = (nom) => String(nom || 'Sans titre').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim() || 'Sans titre';
 const accueil = require('./accueil.cjs')({ ipcMain, shell, ecrire, propre, ext: EXT, essai: !!essai, fichier: () => donnees('accueil.json'), images: () => donnees('images'), session: () => donnees('session.json'), musique, sauter: perso.noms.map((n) => path.join(perso.racine(), n)) });
 ipcMain.handle('projet:enregistrer', async (_, { chemin, nom, contenu, titre, genre }) => {
@@ -113,5 +113,6 @@ ipcMain.handle('son:ranger', async (_, gardes) => {
 });
 require('./bibliotheque.cjs')({ ipcMain, dialog, ecrire, fenetre: () => fenetre, liste: () => donnees('bibliotheque.json'), packs: () => donnees('packs'), perso, depart: () => (essai || MAC ? null : path.join(app.getPath('documents'), 'FL')) });
 require('./instruments.cjs')({ ipcMain, dialog, fenetre: () => fenetre, perso, modele: path.join(__dirname, 'exemples', 'Mon instrument') });
-require('./effets.cjs')({ sans: commeMac, fenetre: () => fenetre, essai: !!essai, perso, dialog, images: () => donnees('vignettes') });
+require('./effets.cjs')({ fenetre: () => fenetre, essai: !!essai, perso, dialog, images: () => donnees('vignettes') });
+require('./mise-a-jour.cjs')({ ipcMain, fenetre: () => fenetre, essai: !!essai, dossier: () => donnees('mises-a-jour') });
 ipcMain.on('plein-ecran', () => fenetre?.setFullScreen(!fenetre.isFullScreen()));

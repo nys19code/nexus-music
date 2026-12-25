@@ -34,5 +34,5 @@ module.exports = async function piloter(scenario) {
   let code = 0;
   try { for (let i = 0; i < 100 && !(await js('document.body?.dataset.pret === "1"').catch(() => false)); i++) await attendre(100); code = (await scenario(p)) ? 1 : 0; } catch (e) { console.error(e); code = 1; }
   if (erreurs.length) console.log('Messages de la page :\n' + erreurs.join('\n'));
-  clearTimeout(garde); app.exit(code);
+  clearTimeout(garde); console.log('Partie terminée.'); app.exit(code);
 };

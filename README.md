@@ -6,9 +6,11 @@ Un studio de musique : la façon de travailler de FL Studio (des motifs qu'on as
 
 **[Télécharger pour Windows](https://github.com/nys19code/nexus-music/releases/latest/download/Installer-Nexus-Music-Windows.exe)** (Windows 10 ou 11, 64 bits), puis ouvrir le fichier. Pas besoin d'être administrateur. Windows peut afficher « Windows a protégé votre ordinateur », parce que l'application n'a pas de certificat payant : « Informations complémentaires », puis « Exécuter quand même ».
 
-Tout est là dès le départ : les sons et les 126 instruments de Nexus Music, et, sous Windows, les effets Diapason (justesse de la voix), VOX FX et MASTER. Pour mettre à jour, il suffit de relancer un installateur plus récent : projets, sons et réglages sont gardés.
+Tout est là dès le départ : les sons et les 126 instruments de Nexus Music, et les effets Diapason (justesse de la voix), VOX FX et MASTER, sous Windows comme sur Mac.
 
-**[Télécharger pour Mac](https://github.com/nys19code/nexus-music/releases/latest/download/Installer-Nexus-Music-Mac.dmg)** (puces Apple et Intel), ouvrir le fichier, puis glisser Nexus Music dans Applications. Si le Mac bloque la première ouverture, pour la même raison : Réglages Système > Confidentialité et sécurité > « Ouvrir quand même ». Sur Mac, il n’y a pas encore de plugins (ils n’existent que pour Windows) et l’export se fait en WAV ou en M4A.
+Ensuite, plus rien à retélécharger : à l'ouverture, Nexus Music regarde s'il existe une version plus récente, et l'installe en un clic. On peut aussi le lui demander, dans l'accueil (« Mises à jour ») ou dans les paramètres. Projets, sons et réglages sont gardés. Les versions 0.14.1 et plus anciennes n'ont pas encore cette fonction : il faut télécharger la nouvelle une dernière fois.
+
+**[Télécharger pour Mac](https://github.com/nys19code/nexus-music/releases/latest/download/Installer-Nexus-Music-Mac.dmg)** (puces Apple et Intel, macOS 13 ou plus récent), ouvrir le fichier, puis glisser Nexus Music dans Applications. Si le Mac bloque la première ouverture, pour la même raison : Réglages Système > Confidentialité et sécurité > « Ouvrir quand même ». Sur Mac, l’export se fait en WAV ou en M4A.
 
 https://github.com/user-attachments/assets/87271a84-854b-4316-911a-cae16d976a90
 
@@ -75,7 +77,7 @@ Les panneaux se déplacent en glissant leur titre (ou leur bouton) : près d'un 
 | 0 | Tout voir |
 | Alt en glissant | Ignorer la grille |
 
-Sur Mac, ⌘ remplace Ctrl, ⌘1 à ⌘5 ouvrent les panneaux et ⇧⌘H l'accueil.
+Sur Mac, ⌘ remplace Ctrl, ⌘1 à ⌘6 ouvrent les panneaux et ⇧⌘H l'accueil.
 
 ## Travailler sur le projet
 
@@ -84,7 +86,7 @@ Il faut [Node.js](https://nodejs.org) 22 ou plus récent.
 ```
 npm install
 npm run demarrer     # ouvre l'application
-npm run hote         # compile les programmes des plugins et du MP3 (outils C++ de Visual Studio)
+npm run hote         # compile les programmes des plugins et du MP3 (outils C++ de Visual Studio, ou outils de développement d’Apple)
 npm run essais       # essais complets, sans fenêtre ni son
 npm run fabriquer    # crée Application/Nexus Music.exe
 npm run installateur # crée installateurs/Installer Nexus Music.exe
@@ -92,6 +94,8 @@ npm run mac          # sur un Mac : crée et essaie installateurs/Installer Nexu
 ```
 
 `node node_modules/electron/cli.js outils/raccourci.cjs` ajoute l’application au menu Démarrer.
+
+Pour publier : changer la version dans `package.json`, puis envoyer l'étiquette (`git tag v1.2.3`). Un Windows et un Mac de GitHub essaient tout, fabriquent les deux installateurs, vérifient qu'une version installée se met à jour, puis les mettent sur la page de téléchargement ([publier.yml](.github/workflows/publier.yml)). Envoyer la branche `essai` fait la même chose sans rien publier.
 
 ## Licence
 

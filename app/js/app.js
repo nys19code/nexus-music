@@ -21,6 +21,7 @@ import { appliquerTheme } from './theme.js';
 import { projetExemple } from './exemple.js';
 import * as fichiers from './fichiers.js';
 import * as maison from './maison.js';
+import { verifierAuDepart } from './maj.js';
 import { t, nombre, installerLangue, choisirLangue } from './langue.js';
 import { creerContexte, installerParametres, ouvrirParametres } from './parametres.js';
 import { MAC, cmd, zoome, PANNEAU } from './systeme.js';
@@ -129,7 +130,7 @@ addEventListener('keydown', (e) => {
   if (e.key === ' ') lire();
   else if (ctrl && c === 'z') e.shiftKey ? rejouer() : defaire(); else if (ctrl && c === 'y') rejouer();
   else if (ctrl && c === 's') fichiers.enregistrer(e.shiftKey); else if (ctrl && c === 'o') fichiers.ouvrir(); else if (ctrl && c === 'n') fichiers.nouveau(); else if (ctrl && c === 'h') maison.ouvrir(); else if (MAC && ctrl && PANNEAU[e.code]) basculer(PANNEAU[e.code]); else if (ctrl && c === ',') ouvrirParametres(); else if (ctrl && c === 'e') exporter();
-  else if (e.key === 'F5') toutFermer(); else if (e.key === 'F6') basculer('rack'); else if (e.key === 'F7') basculer('piano'); else if (e.key === 'F8') basculer('biblio'); else if (e.key === 'F9') basculer('mixeur'); else if (e.key === 'F10' && !MAC) basculer('plugins'); else if (e.key === 'F12') basculer('instruments'); else if (e.key === 'F11') window.pont?.pleinEcran();
+  else if (e.key === 'F5') toutFermer(); else if (e.key === 'F6') basculer('rack'); else if (e.key === 'F7') basculer('piano'); else if (e.key === 'F8') basculer('biblio'); else if (e.key === 'F9') basculer('mixeur'); else if (e.key === 'F10') basculer('plugins'); else if (e.key === 'F12') basculer('instruments'); else if (e.key === 'F11') window.pont?.pleinEcran();
   else if (!ctrl && c === 'h' && vue === piano && !e.target.matches('select')) { if (!e.repeat && !enregistre()) piano.commande('humaniser'); }
   else if (!ctrl && c === 'r' && !e.repeat) basculerPrise(); else if (!ctrl && c === 'l') mode(etat.mode === 'motif' ? 'morceau' : 'motif');
   else if (vue) {
@@ -179,5 +180,5 @@ transport(); reglages(); editeur(); aide();
 const demande = new URLSearchParams(location.search); if (demande.has('essai') && !demande.has('accueil')) maison.fermer(true);
 await installerParametres(moteur, { langue: (l) => { choisirLangue(l); langueChangee(); }, avantDebit: terminer, debitChange: () => { relancerEffets(); moteur.synchroniser(); prechauffer(); transport(); } }).catch((e) => console.error(e));
 installerJeu(moteur); const reprise = fichiers.reprendreSession(); if (!demande.has('essai') || demande.has('accueil')) await maison.commencer(reprise).catch((e) => { console.error(e); maison.fermer(true); }); await reprise; moteur.synchroniser(); prechauffer(); requestAnimationFrame(image);
-document.body.dataset.pret = '1';
+document.body.dataset.pret = '1'; verifierAuDepart(maison.visible).catch((e) => console.info(e));
 if (demande.has('essai')) window.essai = { maison, boutonsDe, commander, automatiser, creerAutomation, texteAuto, calculer, echantillons, jeu, jouer, lacher, recevoirMidi, ajouterEffet, etatEffets, lireReglages, ouvrirInstrument, basculerPrise, enregistre, appliquerTheme, ouvrir, ouvert, toutFermer, placer, etatPanneaux, etat, moteur, piano, playlist, Moteur, projetExemple, charger, valider, fichiers, motifActif };

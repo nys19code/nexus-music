@@ -5,6 +5,7 @@ import { tenir } from './glisser.js';
 import { TEINTES } from './theme.js';
 import * as fichiers from './fichiers.js';
 import { ouvrirParametres } from './parametres.js';
+import { mettreAJour, traduireMaj } from './maj.js';
 import { langueActive, t } from './langue.js';
 
 const { pont } = window, boite = $('#maison'), HAUTEUR = 60; // hauteur d'un titre d'album
@@ -194,7 +195,7 @@ function dessiner() {
 /* ---------- installation ---------- */
 /** `a` : quitter (arrêter ce qui joue), entrer (l'application revient), exemple. */
 export function installerMaison(a) {
-  actions = a; $('#nouveau-projet').addEventListener('click', () => nouveauProjet()); $('#importer-projet').addEventListener('click', () => entrer(fichiers.ouvrir)); $('#reglages-maison').addEventListener('click', ouvrirParametres); $('#vers-accueil').addEventListener('click', ouvrir);
+  actions = a; $('#nouveau-projet').addEventListener('click', () => nouveauProjet()); $('#importer-projet').addEventListener('click', () => entrer(fichiers.ouvrir)); $('#reglages-maison').addEventListener('click', ouvrirParametres); $('#maj-maison').addEventListener('click', mettreAJour); $('#vers-accueil').addEventListener('click', ouvrir);
   $('#retour-maison').addEventListener('click', revenir); addEventListener('mouseup', (e) => { if (e.button === 3 && visible() && !$('dialog[open]')) { e.preventDefault(); revenir(); } }); // le bouton « précédent » de la souris aussi
   $('#cherche-projets').addEventListener('input', (e) => { cherche = e.target.value.trim(); dessiner(); });
   addEventListener('keydown', (e) => { if (e.altKey && e.key === 'ArrowLeft' && visible() && !$('dialog[open], .menu') && !e.target.closest?.('input')) { e.preventDefault(); return revenir(); } if (e.key !== 'Escape' || e.defaultPrevented || !visible() || $('dialog[open], .menu') || e.target.closest?.('.renommer')) return; if (cherche) { cherche = ''; $('#cherche-projets').value = ''; dessiner(); } else if (donnees.encours) continuer(); });
@@ -208,4 +209,4 @@ export function installerMaison(a) {
 }
 /** À l'ouverture de Nexus Music : l'accueil d'abord, pendant que le dernier projet se recharge derrière. */
 export async function commencer(chargement) { reprise = chargement; if (!pont) return fermer(true); await montrer(); pont.accueil.nettoyer(); }
-export function traduireMaison() { if (!boite.hidden) dessiner(); }
+export function traduireMaison() { traduireMaj(); if (!boite.hidden) dessiner(); }

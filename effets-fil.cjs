@@ -1,9 +1,10 @@
 // Fil des effets : un programme « nexus-vst » par effet, et le va-et-vient du son et des commandes entre lui et la page.
 const { spawn } = require('child_process'), fs = require('fs/promises'), path = require('path');
+const nomDe = (f) => path.basename(f).normalize('NFC'); // le Mac écrit les accents en deux morceaux
 /** Les fichiers qu'un plugin donne à glisser. Eux seuls sont lus : la page ne choisit jamais un chemin. */
-const lireTires = (json) => Promise.all(JSON.parse(json).fichiers.map(async (f) => { try { if ((await fs.stat(f)).size > 80 * 1024 * 1024) return { nom: path.basename(f), lourd: true }; const b = await fs.readFile(f); return { nom: path.basename(f), octets: b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; } catch { return { nom: path.basename(f) }; } }));
+const lireTires = (json) => Promise.all(JSON.parse(json).fichiers.map(async (f) => { try { if ((await fs.stat(f)).size > 80 * 1024 * 1024) return { nom: nomDe(f), lourd: true }; const b = await fs.readFile(f); return { nom: nomDe(f), octets: b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; } catch { return { nom: nomDe(f) }; } }));
 process.parentPort.on('message', ({ data, ports: [son, commandes] }) => {
-  const p = spawn(data.hote, [data.fichier, String(data.debit), '1024', String(data.parent), data.titre, data.fenetre, data.horsLigne ? 'export' : 'direct', data.menu], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: false });
+  const p = spawn(data.hote[0], [...data.hote.slice(1), data.fichier, String(data.debit), '1024', String(data.parent), data.titre, data.fenetre, data.horsLigne ? 'export' : 'direct', data.menu], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: false });
   let recu = [], total = 0, fini = false;
   const envoyer = (type, contenu) => { if (fini) return; const e = Buffer.allocUnsafe(5); e.writeUInt32LE((contenu?.byteLength ?? 0) + 1); e[4] = type.charCodeAt(0); p.stdin.write(contenu?.byteLength ? Buffer.concat([e, Buffer.from(contenu)]) : e); };
   const finir = (texte) => { if (fini) return; fini = true; commandes.postMessage({ type: 'fin', texte }); setTimeout(() => { son.close(); commandes.close(); }, 200); };

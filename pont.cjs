@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('pont', {
   instruments: { lire: () => ipcRenderer.invoke('instruments:lire'), son: (f) => ipcRenderer.invoke('instruments:son', f), importer: (p) => ipcRenderer.invoke('instruments:importer', p), deposer: (f) => ipcRenderer.invoke('instruments:deposer', webUtils.getPathForFile(f)), jeter: (nom) => ipcRenderer.invoke('instruments:jeter', nom), modele: (nom) => ipcRenderer.invoke('instruments:modele', nom) },
   perso: { lire: () => ipcRenderer.invoke('perso:lire'), ouvrir: (nom) => ipcRenderer.send('perso:ouvrir', nom) },
   export: { choisir: (p) => ipcRenderer.invoke('export:choisir', p), ecrire: (octets, debit) => ipcRenderer.invoke('export:ecrire', octets, debit), montrer: () => ipcRenderer.send('export:montrer') },
+  maj: { chercher: () => ipcRenderer.invoke('maj:chercher'), installer: () => ipcRenderer.invoke('maj:installer'), annuler: () => ipcRenderer.send('maj:annuler'), relancer: (langue) => ipcRenderer.send('maj:relancer', langue), page: () => ipcRenderer.send('maj:page'), suivre: (fn) => ipcRenderer.on('maj:avance', (_, x) => fn(x)) },
   theme: (t) => ipcRenderer.send('theme', t),
   rangerSons: (gardes) => ipcRenderer.invoke('son:ranger', gardes),
   /** `fn` répond faux pour rester ouvert. Windows sait tout de suite que la page s'en occupe : elle peut alors prendre le temps de poser une question. */

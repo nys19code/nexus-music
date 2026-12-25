@@ -1,3 +1,5 @@
 presentation/*.mp4 filter=lfs diff=lfs merge=lfs -text
-installateurs/* filter=lfs diff=lfs merge=lfs -text
 *.vst3 filter=lfs diff=lfs merge=lfs -text
+# Les plugins du Mac sont signés : pas un octet ne doit changer.
+plugins-mac/** -text
+plugins-mac/*/Contents/MacOS/* filter=lfs diff=lfs merge=lfs -text

@@ -1,15 +1,46 @@
-# Quand une étiquette de version (v1.2.3) est envoyée : un Mac prêté par GitHub essaie l'application, fabrique son installateur,
-# puis met les installateurs Windows et Mac sur la page de téléchargement.
+# Quand une étiquette de version (v1.2.3) est envoyée, un Windows et un Mac prêtés par GitHub essaient Nexus Music, fabriquent les deux installateurs,
+# vérifient qu'une version installée se met bien à jour toute seule, puis mettent les installateurs sur la page de téléchargement.
+# C'est là que l'application cherche ses mises à jour. La branche « essai » fait la même chose, sans rien publier.
 name: Publier
 on:
   push:
     tags: ['v*']
+    branches: ['essai']
 permissions:
   contents: write
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/essai' }}
 jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      CAPTURES: ${{ github.workspace }}/vues
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: git lfs pull --include "plugins/**" && mkdir -p vues && npm ci
+      - run: npm run -s hote && npm run -s essais 2>&1 | tee vues/essais-windows.txt; exit ${PIPESTATUS[0]}
+      - run: npm run -s fabriquer && npm run -s installateur
+        if: ${{ !cancelled() }} # même si un essai a raté : tout voir en un seul passage (la mise en ligne, elle, exige que tout soit réussi)
+      - run: node outils/essai-maj.mjs "installateurs/Installer Nexus Music.exe"
+        if: ${{ !cancelled() }}
+      - run: cp "installateurs/Installer Nexus Music.exe" Installer-Nexus-Music-Windows.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: Installer-Nexus-Music-Windows.exe
+          compression-level: 0
+          retention-days: 3
   mac:
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       CAPTURES: ${{ github.workspace }}/vues
     steps:
@@ -17,29 +48,43 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: mkdir -p vues && npm ci
-      - run: npm run -s essais
+      - run: git lfs pull --include "plugins-mac/**" && mkdir -p vues && npm ci
+      - run: npm run -s hote && npm run -s essais 2>&1 | tee vues/essais.txt; exit ${PIPESTATUS[0]}
+        shell: bash
       - run: npm run -s mac
-        if: ${{ !cancelled() }} # même si un essai a raté : tout voir en un seul passage (la mise en ligne, elle, exige que tout soit réussi)
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: vues-du-mac
-          path: vues
-          retention-days: 5
+        if: ${{ !cancelled() }}
+      - run: node outils/essai-maj.mjs "installateurs/Installer Nexus Music (Mac).dmg"
+        if: ${{ !cancelled() }}
       - name: Images à regarder, sur une branche à part
         if: always()
         run: |
-          mkdir petites && for f in vues/*.png; do sips -s format jpeg -Z 1300 "$f" --out "petites/$(basename "$f" .png).jpg" > /dev/null; done
+          mkdir petites && (cp vues/*.txt petites/ 2> /dev/null || true); for f in $(ls vues/*.png 2> /dev/null); do sips -s format jpeg -Z 1300 "$f" --out "petites/$(basename "$f" .png).jpg" > /dev/null; done
+          cp ~/Library/Logs/DiagnosticReports/*exus* petites/ 2> /dev/null || true
           cd petites && git init -q -b vues-mac && git add . && git -c user.name=essais -c user.email=essais@localhost commit -q -m "Images des essais sur Mac"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" vues-mac
+      - run: cp "installateurs/Installer Nexus Music (Mac).dmg" Installer-Nexus-Music-Mac.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: Installer-Nexus-Music-Mac.dmg
+          compression-level: 0
+          retention-days: 3
+  page:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
       - name: Page de téléchargement
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git lfs pull --include "installateurs/Installer Nexus Music.exe"
-          cp "installateurs/Installer Nexus Music.exe" Installer-Nexus-Music-Windows.exe
-          cp "installateurs/Installer Nexus Music (Mac).dmg" Installer-Nexus-Music-Mac.dmg
+          fichiers="Installer-Nexus-Music-Windows.exe Installer-Nexus-Music-Mac.dmg"
+          [ "$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME#v}" ] || { echo "L'étiquette et package.json ne donnent pas la même version."; exit 1; }
+          node outils/annoncer.mjs "${GITHUB_REF_NAME#v}" $fichiers > mise-a-jour.json; cat mise-a-jour.json
           # la même version, refaite : ses fichiers sont remplacés
-          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then gh release upload "$GITHUB_REF_NAME" --clobber Installer-Nexus-Music-Windows.exe Installer-Nexus-Music-Mac.dmg; exit; fi
-          gh release create "$GITHUB_REF_NAME" --title "Nexus Music ${GITHUB_REF_NAME#v}" --notes-file outils/mac/notes.md Installer-Nexus-Music-Windows.exe Installer-Nexus-Music-Mac.dmg
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then gh release upload "$GITHUB_REF_NAME" --clobber $fichiers mise-a-jour.json; exit; fi
+          gh release create "$GITHUB_REF_NAME" --title "Nexus Music ${GITHUB_REF_NAME#v}" --notes-file outils/mac/notes.md $fichiers mise-a-jour.json

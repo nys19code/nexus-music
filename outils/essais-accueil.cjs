@@ -1,5 +1,5 @@
-// Essais de l'accueil, en parties indépendantes : « accueil » (projets, images, noms), « albums » (dossiers, albums, glisser), « tags » (tags, retour) et « fermeture ». Tout lancer : npm run essais
-const fs = require('fs'), path = require('path'), os = require('os'), { dialog, BrowserWindow, ipcMain } = require('electron');
+// Essais de l'accueil, en parties indépendantes : « accueil » (projets, images, noms), « albums » (dossiers, albums, glisser), « tags » (tags, retour), « fermeture » et « maj » (mises à jour). Tout lancer : npm run essais
+const fs = require('fs'), path = require('path'), os = require('os'), { app, dialog, BrowserWindow, ipcMain } = require('electron');
 const donnees = process.env.NEXUS_MUSIC_ESSAI = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-music-essai-')); process.env.NEXUS_MUSIC_ACCUEIL = '1';
 const dossier = path.join(donnees, 'Musique', 'Nexus Music'), captures = process.env.CAPTURES, partie = process.argv.at(-1); fs.mkdirSync(dossier, { recursive: true });
 let ratés = 0; const verifier = (nom, ok, detail = '') => { if (!ok) ratés++; console.log(`${ok ? '  ok  ' : 'RATÉ  '} ${nom}${ok ? '' : `  → ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`}`); };
@@ -12,6 +12,16 @@ NOMS.forEach((nom, i) => {
   fs.writeFileSync(fichier(nom), JSON.stringify({ format: 2, nom, tempo: 90 + i * 10, canaux: [{ id: 'k', son: 'kick', nom: 'Kick' }], motifs, pistes, clips })); const d = new Date(Date.now() - (i + 1) * 36e5); fs.utimesSync(fichier(nom), d, d);
 });
 fs.writeFileSync(fichier('Abîmé'), 'pas un projet'); fs.writeFileSync(path.join(donnees, 'Musique', 'chanson.mp3'), 'x');
+
+/** Une fausse page GitHub, sur cet ordinateur. */
+const github = { version: '99.1.0', fichier: Buffer.alloc(3e6, 'Nexus'), envoye: null, panne: false, lent: false, telechargements: 0 };
+if (partie === 'maj') {
+  const port = 20000 + process.pid % 20000; process.env.NEXUS_MUSIC_MAJ = `http://127.0.0.1:${port}`; require('http').createServer((q, r) => {
+    if (github.panne) { r.writeHead(503); return r.end(); } const nom = process.platform === 'darwin' ? 'Installer-Nexus-Music-Mac.dmg' : 'Installer-Nexus-Music-Windows.exe';
+    if (q.url.endsWith('/mise-a-jour.json')) return r.end(JSON.stringify({ version: github.version, fichiers: { [nom]: { taille: github.fichier.length, sha256: require('crypto').createHash('sha256').update(github.fichier).digest('hex') } } }));
+    github.telechargements++; const b = github.envoye ?? github.fichier; if (!github.lent) return r.end(b); let i = 0; const t = setInterval(() => { r.write(b.subarray(i, i += 60000)); if (i >= b.length) { clearInterval(t); r.end(); } }, 40); r.on('close', () => clearInterval(t));
+  }).listen(port, '127.0.0.1');
+}
 
 require('./pilote.cjs')(async (p) => {
   const { js } = p, image = (n) => captures && p.capture(path.join(captures, `${n}.png`));
@@ -79,6 +89,21 @@ require('./pilote.cjs')(async (p) => {
   await p.touche('Left', 'alt'); await jusqua(`!document.querySelector('.tete-groupe')`); verifier('Alt+Gauche aussi', await cache());
   }
 
+  if (partie === 'maj') {
+  console.log('\nMises à jour'); const { version } = require('../package.json'), dernier = () => js(`[document.querySelector('.maj[open] h2')?.textContent, document.querySelector('.maj[open] p')?.textContent].join(' | ')`), appuyer = async (texte) => { const b = `[...document.querySelectorAll('dialog[open] button')].findLast((x) => x.textContent === ${JSON.stringify(texte)} && !x.disabled)`; if (!(await jusqua(`!!${b}`))) throw new Error(`Bouton introuvable : ${texte} — ${await js(`document.querySelector('dialog[open]')?.innerText ?? 'aucune fenêtre'`)}`); await js(`(${b}.click(), 1)`); await p.attendre(60); }, gardes = () => fs.readdirSync(path.join(donnees, 'mises-a-jour')).join(), ouvrir = async () => { await cliquer('#maj-maison'); await jusqua(`document.querySelector('.maj[open] h2') && !/Recherche/.test(document.querySelector('.maj[open] h2').textContent)`); };
+  await jusqua(`document.querySelector('.maj[open] h2')`); verifier('à l’ouverture, une version plus récente est proposée', await dernier() === `Nexus Music 99.1.0 est disponible | Tu as la version ${version}. La mise à jour pèse 3 Mo. Tes projets, tes sons et tes réglages sont gardés.`, await dernier()); await image('maj-proposee');
+  await appuyer('Plus tard'); verifier('« Plus tard » la laisse en vue dans l’accueil', await js(`document.querySelector('#maj-maison').innerText`) === 'Version 99.1.0 disponible' && !(await js(`!!document.querySelector('.maj[open]')`))); await image('maj-accueil');
+  github.panne = true; await ouvrir(); verifier('sans Internet, c’est dit', /impossible \| GitHub ne répond pas/.test(await dernier()), await dernier()); github.panne = false; github.version = version; await appuyer('Réessayer'); await jusqua(`/à jour/.test(document.querySelector('.maj[open] h2')?.textContent)`); verifier('déjà à jour : le bon message', await dernier() === 'Nexus Music est à jour | Vous possédez déjà la version la plus récente de Nexus Music.' && await js(`document.querySelector('.maj[open] small').textContent`) === `Version ${version}`, await dernier()); await image('maj-a-jour'); await appuyer('OK');
+  verifier('et le bouton reprend son nom', await js(`document.querySelector('#maj-maison').innerText`) === 'Mises à jour'); github.version = '0.9.9'; await ouvrir(); verifier('une version plus ancienne n’est jamais proposée', /déjà la version/.test(await dernier()), await dernier()); await appuyer('OK'); github.version = '99.1.0';
+  github.envoye = Buffer.from(github.fichier); github.envoye[1e6] ^= 1; await ouvrir(); await appuyer('Mettre à jour'); await jusqua(`/impossible/.test(document.querySelector('.maj[open] h2')?.textContent)`); verifier('un fichier différent de celui annoncé est refusé', /abîmé/.test(await dernier()) && gardes() === '', [await dernier(), gardes()]);
+  github.envoye = github.fichier.subarray(0, 2e6); await appuyer('Réessayer'); await p.attendre(200); await jusqua(`/impossible/.test(document.querySelector('.maj[open] h2')?.textContent)`); verifier('un fichier coupé aussi', gardes() === '', [await dernier(), gardes()]); github.envoye = null; github.lent = true;
+  await appuyer('Réessayer'); await jusqua(`/: [1-9]\\d* %/.test(document.querySelector('.maj[open] p')?.textContent)`); await image('maj-telechargement'); await p.touche('Escape'); verifier('Échap ne coupe pas le téléchargement par erreur', /en cours/.test(await dernier()), await dernier()); await appuyer('Annuler'); await jusqua(`!document.querySelector('.maj[open]')`); verifier('Annuler l’arrête, sans rien laisser', gardes() === '', gardes()); github.lent = false;
+  await cliquer(await tuile('Charlie')); await jusqua('!essai.maison.visible()'); await p.attendre(300); await js(`(essai.etat.projet.tempo = 91, essai.valider('reglages'), 1)`); await js('essai.maison.ouvrir().then(() => 1)'); await jusqua('essai.maison.visible()');
+  await ouvrir(); await appuyer('Mettre à jour'); await jusqua(`/^Enregistrer/.test(document.querySelector('.dialogue[open]:not(.maj) h2')?.textContent)`, 8000); verifier('le projet en cours : on propose d’abord de l’enregistrer', await js(`/^Enregistrer/.test(document.querySelector('.dialogue[open]:not(.maj) h2')?.textContent)`), await js(`document.querySelector('dialog[open]')?.innerText`)); verifier('le fichier vérifié attend', /^99\.1\.0 Installer-Nexus-Music-(Windows\.exe|Mac\.dmg)$/.test(gardes()), gardes());
+  await appuyer('Annuler'); await p.attendre(200); verifier('Annuler garde Nexus Music ouvert', await js('1') === 1 && !fs.existsSync(path.join(donnees, 'mises-a-jour', 'lancee.txt'))); const lus = github.telechargements; await js(`(essai.etat.modifie = false, 1)`); let ferme = false; p.f.on('closed', () => { ferme = true; }); app.removeAllListeners('window-all-closed'); app.on('window-all-closed', () => {});
+  await ouvrir(); await appuyer('Mettre à jour'); for (let i = 0; i < 100 && !ferme; i++) await p.attendre(50); verifier('la fois d’après, elle est déjà là : Nexus Music se ferme aussitôt', ferme && github.telechargements === lus, [ferme, github.telechargements, lus]); app.emit('will-quit', { preventDefault() {} }); await p.attendre(50); verifier('et l’installation part une fois tout fermé', fs.existsSync(path.join(donnees, 'mises-a-jour', 'lancee.txt')) && fs.readFileSync(path.join(donnees, 'mises-a-jour', 'lancee.txt'), 'utf8') === '99.1.0');
+  }
+
   if (partie === 'fermeture') {
   console.log('\nFermer l’application');
   /** Demande la fermeture comme le ferait la croix, sans laisser la fenêtre disparaître. Renvoie la réponse de la page, ou nul si elle attend toujours. */
@@ -96,7 +121,7 @@ require('./pilote.cjs')(async (p) => {
 
   if (partie === 'albums') {
   console.log('\nDossiers');
-  await groupe('dossier', 'Rap'); verifier('créer un dossier', await js(`document.querySelector('.tete-groupe h1').textContent`) === 'Rap' && classement().dossiers.length === 1); await accueil(); await la('.tuile[data-projet]');
+  await groupe('dossier', 'Rap'); verifier('créer un dossier', await js(`document.querySelector('.tete-groupe h1').textContent`) === 'Rap' && await jusquaFichier(() => classement().dossiers.length === 1)); await accueil(); await la('.tuile[data-projet]');
   let dit; await p.glisser(await centre(await tuile('Bravo')), await centre(await ligne('Rap', 'dossier')), { juste: async () => { dit = await js(`document.querySelector('.glisse:not([hidden])')?.innerText ?? ''`); await image('accueil-glisser'); } }); await jusquaFichier(() => classement().projets.find((x) => x.chemin.endsWith('Bravo.nxm')).dossier); verifier('glisser un projet sur un dossier l’y range', !(await noms()).includes('Bravo') && /Ranger dans « Rap »/.test(dit) && await ouvert(), [dit, await noms()]);
   await js(`(document.querySelector('#contenu-maison').scrollTop = 9999, 1)`); await p.attendre(60); await p.glisser(await centre(await tuile('Écho')), await centre(`#contenu-maison [data-dossier="${await id('Rap', '[data-dossier]')}"] .face`)); await jusqua(`!([...document.querySelectorAll('#contenu-maison .tuile[data-projet] .intitule')].some((e) => e.textContent === 'Écho'))`); verifier('ou sur le dossier au milieu de la page', !(await noms()).includes('Écho'), await noms());
   await cliquer(await ligne('Rap', 'dossier')); await la('.tete-groupe'); verifier('le dossier montre ses projets', JSON.stringify(await noms()) === '["Bravo","Écho"]' && existe('Bravo'), await noms()); await deposer('.tete-groupe .face').catch(() => 0);

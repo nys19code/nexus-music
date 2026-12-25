@@ -7,8 +7,15 @@ Le code et le texte de la licence : https://github.com/nys19code/nexus-music
 COMPOSANTS FOURNIS
 
 Les plugins Diapason, VOX FX et MASTER sont livrés sans modification avec
-Nexus Music. Ils sont construits avec JUCE 8 (AGPLv3, ou licence JUCE) :
+Nexus Music. Ils sont construits avec JUCE 8 et 9 (AGPLv3, ou licence JUCE) :
   https://juce.com - https://github.com/juce-framework/JUCE
+
+Dans leur version pour Mac, les textes utilisent aussi ces polices, sous
+licence SIL Open Font License 1.1 (https://openfontlicense.org) :
+  Selawik, Copyright (C) Microsoft Corporation
+  https://github.com/microsoft/Selawik
+  D-DIN, Copyright (C) Datto Inc.
+  https://github.com/amcchord/datto-d-din
 
 Electron (licence MIT) et Chromium : voir LICENSE et LICENSES.chromium.html,
 dans le dossier de l'application.

@@ -27,8 +27,9 @@ static class Setup
     public static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", Name);
     /// Réglages, session et sons des projets en cours : ce que l'application garde pour elle.
     static string Data { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Name); } }
-    public static readonly bool French = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "fr";
+    public static bool French = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "fr";
     public static string T(string fr, string en) { return French ? fr : en; }
+    public static bool Update; // lancé par Nexus Music lui-même, qui se ferme : pas de question, puis on le rouvre
     public static bool Links = true; // raccourcis, dossier personnel et liste des applications de Windows
     static readonly string Me = Assembly.GetExecutingAssembly().Location;
 
@@ -41,9 +42,12 @@ static class Setup
             if (a == "/silencieux") silent = true;
             if (a == "/sans-raccourcis") Links = false;
             if (a == "/effacer-donnees") wipe = true;
+            if (a == "/mise-a-jour") Update = true;
+            if (a.StartsWith("/langue=", StringComparison.Ordinal)) French = a.EndsWith("fr", StringComparison.Ordinal);
             if (a.StartsWith("/dossier=", StringComparison.Ordinal)) { chosen = true; Folder = Path.GetFullPath(a.Substring(9).Trim('"')); }
         }
         bool install = HasFiles();
+        if (Update && install) { Links = Registered(); if (!Installed()) return 1; } // une copie que Windows ne connaît pas reste sans raccourci
         if (!install && !args.Contains("/deplace"))
         {
             // Un programme ne peut pas effacer son propre fichier : on continue depuis une copie temporaire.
@@ -84,7 +88,7 @@ static class Setup
         string fresh = Folder + ".nouveau", old = Folder + ".ancien";
         if (Directory.Exists(Folder) && !Installed() && Directory.EnumerateFileSystemEntries(Folder).Any()) throw new Exception(T("Ce dossier contient déjà autre chose :\n", "This folder already contains something else:\n") + Folder);
         if (!Directory.Exists(Folder) && Directory.Exists(old)) Directory.Move(old, Folder); // un échange coupé en route
-        CloseApp();
+        if (Update) WaitForExit(); else CloseApp();
         if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
         long table, first;
         using (var r = Open(out table, out first))
@@ -149,7 +153,7 @@ static class Setup
             string mine = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), Name);
             try { foreach (var d in new[] { "Plugins", "Drum Kits", "Instruments" }) Directory.CreateDirectory(Path.Combine(mine, d)); } catch (Exception) { /* l'application le recrée à l'ouverture */ }
             if (desktop) Link(Environment.SpecialFolder.DesktopDirectory);
-            Link(Environment.SpecialFolder.Programs);
+            if (!Update) Link(Environment.SpecialFolder.Programs); // à une mise à jour, les raccourcis restent comme il les a laissés
             using (var k = Registry.CurrentUser.CreateSubKey(Key))
             {
                 string exe = Path.Combine(Folder, Exe), un = Path.Combine(Folder, Remover);
@@ -206,6 +210,20 @@ static class Setup
             }
         Registry.CurrentUser.DeleteSubKeyTree(Key, false);
     }
+
+    static bool Registered() { using (var k = Registry.CurrentUser.OpenSubKey(Key)) return k != null && Same(k.GetValue("InstallLocation") as string, Folder); }
+    /// Attend la fin de Nexus Music et de ses effets, qui sont en train de se fermer.
+    static void WaitForExit()
+    {
+        string root = Path.GetFullPath(Folder) + "\\"; var end = DateTime.Now.AddSeconds(60);
+        while (new[] { "Nexus Music", "nexus-vst", "nexus-mp3" }.SelectMany(n => Process.GetProcessesByName(n)).Any(p => { try { return p.MainModule.FileName.StartsWith(root, StringComparison.OrdinalIgnoreCase); } catch (Exception) { return false; } }))
+        {
+            if (DateTime.Now > end) throw new Exception(T("Nexus Music est encore ouvert. Ferme-le, puis réessaie.", "Nexus Music is still open. Close it, then try again."));
+            Thread.Sleep(150);
+        }
+    }
+
+    public static void Open() { Process.Start(new ProcessStartInfo(Path.Combine(Folder, Exe)) { UseShellExecute = true, WorkingDirectory = Folder }); }
 
     /// Demande à Nexus Music de se fermer s'il est ouvert depuis ce dossier, et seulement celui-là. Il propose d'enregistrer le projet : on attend la réponse.
     static void CloseApp()
@@ -321,6 +339,7 @@ class Window : Form
                 : T("Un studio de musique complet : sons, instruments, et les effets Diapason, VOX FX et MASTER.\n\nTon dossier « Nexus Music » sera créé dans Musique, pour tes projets, plugins, drum kits et instruments.", "A complete music studio: sounds, instruments, and the Diapason, VOX FX and MASTER effects.\n\nYour “Nexus Music” folder will be created in Music, for your projects, plugins, drum kits and instruments.");
             option.Text = T("Mettre un raccourci sur le Bureau", "Add a desktop shortcut"); option.Checked = !update; option.Visible = !update;
             go.Text = update ? T("Mettre à jour", "Update") : T("Installer", "Install");
+            if (Setup.Update) Shown += Run;
         }
         else
         {
@@ -346,7 +365,7 @@ class Window : Form
     {
         bool offered = option.Visible, ticked = offered && option.Checked; string error = null; int shown = -1;
         busy = true; go.Visible = quit.Visible = option.Visible = false; bar.Visible = install; bar.Value = 0;
-        title.Text = install ? "Installation…" : T("Désinstallation…", "Uninstalling…"); text.Text = install ? T("Ça prend moins d'une minute.", "This takes less than a minute.") : "";
+        title.Text = Setup.Update ? T("Mise à jour…", "Updating…") : install ? "Installation…" : T("Désinstallation…", "Uninstalling…"); text.Text = install ? T("Ça prend moins d'une minute.", "This takes less than a minute.") : "";
         try
         {
             await Task.Run(() =>
@@ -358,12 +377,13 @@ class Window : Form
         catch (Exception x) { error = x.Message; }
         busy = false; bar.Visible = false; quit.Visible = true; quit.Text = T("Fermer", "Close");
         if (error != null) { title.Text = T("Ça n'a pas marché", "It did not work"); text.Text = error; go.Text = T("Réessayer", "Try again"); go.Visible = true; option.Visible = offered; return; }
+        if (Setup.Update) { Setup.Open(); Close(); return; }
         go.Click -= Run;
         if (!install) { title.Text = T("Nexus Music est désinstallé", "Nexus Music is uninstalled"); text.Text = T("Tes projets sont toujours dans Musique, dossier « Nexus Music ».", "Your projects are still in Music, folder “Nexus Music”."); return; }
         title.Text = T("Nexus Music est prêt", "Nexus Music is ready"); go.Visible = true;
         text.Text = T("Tu le retrouves dans le menu Démarrer" + (ticked ? " et sur ton Bureau." : "."), "You will find it in the Start menu" + (ticked ? " and on your desktop." : "."));
         go.Text = T("Ouvrir Nexus Music", "Open Nexus Music");
-        go.Click += delegate { Process.Start(new ProcessStartInfo(Path.Combine(Setup.Folder, Setup.Exe)) { UseShellExecute = true, WorkingDirectory = Setup.Folder }); Close(); };
+        go.Click += delegate { Setup.Open(); Close(); };
         go.Focus();
     }
 }
