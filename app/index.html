@@ -52,7 +52,7 @@
       </div>
       <div class="vue">
         <div id="pistes"><div class="coin"><button id="ajouter-piste" class="petit"><svg class="ic"><use href="#i-plus"/></svg>Piste</button></div><div class="fenetre"><div id="liste-pistes"></div></div></div>
-        <div id="toile-playlist" class="toile"><div class="tete" hidden></div><div id="decompte" hidden><b></b><span>L’enregistrement commence…</span></div><div id="accueil" hidden><span><button id="ouvrir-rack" class="petit">Ouvrir le channel rack</button><button id="exemple" class="petit">Écouter un exemple</button></span></div></div>
+        <div id="toile-playlist" class="toile"><div class="tete" hidden></div><div id="decompte" hidden><b></b><span>L’enregistrement commence…</span></div></div>
       </div>
     </div>
   </section>
@@ -162,7 +162,7 @@
     <button id="reglages-maison"><svg class="ic"><use href="#i-reglages"/></svg><span>Paramètres…</span></button>
   </aside>
   <div class="page-maison">
-    <header><input id="cherche-projets" class="recherche" type="search" maxlength="60" spellcheck="false" placeholder="Chercher un projet" aria-label="Chercher un projet"><span class="pousse"></span><button id="importer-projet" class="petit">Ouvrir un fichier…</button><button id="nouveau-projet" class="principal"><svg class="ic"><use href="#i-plus"/></svg><span>Nouveau projet</span></button></header>
+    <header><button id="retour-maison" class="rond" aria-label="Retour" data-aide="Retour" hidden><svg class="ic"><use href="#i-gauche"/></svg></button><input id="cherche-projets" class="recherche" type="search" maxlength="60" spellcheck="false" placeholder="Chercher un projet" aria-label="Chercher un projet"><span class="pousse"></span><button id="importer-projet" class="petit">Ouvrir un fichier…</button><button id="nouveau-projet" class="principal"><svg class="ic"><use href="#i-plus"/></svg><span>Nouveau projet</span></button></header>
     <div id="contenu-maison"></div>
   </div>
 </section>
@@ -185,7 +185,7 @@
   <symbol id="i-biblio" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M14.500 4.600 19.500 19.400"/></symbol>
   <symbol id="i-dossier" viewBox="0 0 24 24"><path d="M3.500 18V6.500a1 1 0 0 1 1-1h4.700l2.300 2.500h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1Z"/></symbol>
   <symbol id="i-coche" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>
-  <symbol id="i-bas" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-gauche" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol><symbol id="i-bas" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-moins" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-annuler" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>

@@ -44,7 +44,7 @@ function rangee(c, n) {
   r.append(creer('div', { class: 'fixe' },
     petit('M', 'muet', 'Couper ce son'), petit('S', 'solo', 'Écouter ce son seul'),
     creer('div', { class: 'nom', role: 'button', tabindex: 0, 'aria-label': t('Écouter {nom}', { nom: c.nom }), 'data-aide': 'Clic : écouter. Double-clic : ouvrir l’instrument', onkeydown: (e) => { if (e.key === 'Enter') { choisirCanal(c); moteur.apercu(c); } }, onclick: () => { choisirCanal(c); moteur.apercu(c); }, ondblclick: () => actions.ouvrirInstrument(c), oncontextmenu: (e) => { e.preventDefault(); options(c, souris(e), texte); } }, creer('i'), texte),
-    regler(t('Volume'), 'volume', 0, 1.25, .8, pourcent), regler(t('Position'), 'pan', -1, 1, 0, cote),
+    regler(t('Volume'), 'volume', 0, 1.25, 1, pourcent), regler(t('Position'), 'pan', -1, 1, 0, cote),
     creer('button', { class: 'rond', 'aria-label': t('{nom} : {valeur}', { nom: t('Piano roll'), valeur: c.nom }), 'data-aide': 'Ouvrir ce son dans le piano roll', onclick: () => { choisirCanal(c); actions.ouvrir('piano'); }, html: icone('touches') }),
     creer('button', { class: 'rond', 'aria-label': t('{nom} : {valeur}', { nom: t('Options'), valeur: c.nom }), 'data-aide': 'Options de ce son', 'aria-haspopup': 'menu', onclick: (e) => options(c, e.currentTarget, texte), html: icone('plus-options') })), pas);
   r.classList.toggle('eteint', eteint(c)); return r;

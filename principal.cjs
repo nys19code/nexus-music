@@ -38,13 +38,10 @@ function ouvrir() {
   page.session.setPermissionRequestHandler((wc, droit, repondre, d) => repondre(notre(wc) && ((droit === 'media' && !d.mediaTypes?.includes('video')) || droit === 'speaker-selection' || MIDI.has(droit))));
   page.session.setPermissionCheckHandler((wc, droit, _, d) => !!wc && notre(wc) && ((droit === 'media' && d.mediaType !== 'video') || droit === 'speaker-selection' || MIDI.has(droit)));
 
-  // Avant de fermer, la page termine sa sauvegarde ; si elle ne répond pas, on ferme quand même.
-  let pret = false;
-  fenetre.on('close', (e) => {
-    if (pret) return;
-    e.preventDefault(); const finir = () => { if (!pret) { pret = true; fenetre?.destroy(); } };
-    ipcMain.once('ferme', finir); fenetre.webContents.send('avant-fermeture'); setTimeout(finir, 2500);
-  });
+  // Avant de fermer, la page propose d'enregistrer et termine sa sauvegarde. Si elle ne donne aucun signe de vie, on ferme quand même.
+  let pret = false, garde = 0; const finir = () => { if (!pret) { pret = true; fenetre?.destroy(); } };
+  ipcMain.on('fermeture:vue', () => clearTimeout(garde)); ipcMain.on('fermeture:reponse', (_, oui) => { if (oui) finir(); });
+  fenetre.on('close', (e) => { if (pret) return; e.preventDefault(); if (fenetre.isMinimized()) fenetre.restore(); clearTimeout(garde); garde = setTimeout(finir, 2500); fenetre.webContents.send('avant-fermeture'); });
   fenetre.on('closed', () => { fenetre = null; });
   fenetre.webContents.on('render-process-gone', () => { pret = true; });
   fenetre.loadFile(path.join(__dirname, 'app', 'index.html'), essai ? { query: { essai: '1', ...(process.env.NEXUS_MUSIC_ACCUEIL ? { accueil: '1' } : {}) } } : {});

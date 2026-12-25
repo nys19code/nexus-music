@@ -1,12 +1,13 @@
 // Fait tourner un effet VST3 dans un programme à part : s'il plante, Nexus Music reste ouvert.
 // Dialogue par l'entrée et la sortie standard : [taille u32][type u8][contenu].
-//   reçoit  A bloc de son, et les réglages automatisés pendant ce bloc · E montrer la fenêtre · H la cacher · S demander les réglages · R remettre des réglages · N demander la liste des boutons
-//   envoie  O prêt (JSON) · A son traité · S réglages · L nouvelle latence · D un réglage a changé · T un bouton tourné à la main · M « créer une automation » choisi au clic droit · N liste des boutons · F fenêtre fermée · X erreur
+//   reçoit  P souris inventée (essais) · A bloc de son, et les réglages automatisés pendant ce bloc · E montrer la fenêtre · H la cacher · S demander les réglages · R remettre des réglages · N demander la liste des boutons
+//   envoie  O prêt (JSON) · A son traité · S réglages · L nouvelle latence · D un réglage a changé · T un bouton tourné à la main · M « créer une automation » choisi au clic droit · N liste des boutons · F fenêtre fermée · G un fichier est tiré hors de la fenêtre (JSON) · g où en est la souris qui le tient · X erreur
 #define NOMINMAX
 #include <windows.h>
 #include <avrt.h>
 #include <dwmapi.h>
 #include <io.h>
+#include <shellapi.h>
 #include <uiautomation.h>
 #include <algorithm>
 #include <atomic>
@@ -24,6 +25,7 @@
 #pragma comment(lib, "avrt")
 #pragma comment(lib, "dwmapi")
 #pragma comment(lib, "oleaut32")
+#pragma comment(lib, "shell32")
 using namespace vst;
 using Octets = std::vector<uint8_t>;
 
@@ -89,7 +91,7 @@ struct Changements : Objet<IParameterChanges> {
 };
 
 /* ---------- l'effet ---------- */
-enum { MSG_MONTRER = WM_APP + 1, MSG_CACHER, MSG_LIRE, MSG_REMETTRE, MSG_RELANCER, MSG_FIN, MSG_LISTE, MSG_TROUVE, MSG_ESSAI };
+enum { MSG_MONTRER = WM_APP + 1, MSG_CACHER, MSG_LIRE, MSG_REMETTRE, MSG_RELANCER, MSG_FIN, MSG_LISTE, MSG_TROUVE, MSG_ESSAI, MSG_VOILER };
 static IComponent* composant; static IAudioProcessor* processeur; static IEditController* controleur; static IPlugView* vue; static HWND fenetre, contenu; static std::wstring titre; static DWORD parent;
 static std::mutex verrouSon, verrouReglages; static std::map<ParamID, ParamValue> versEffet, versVue, versPage; static std::atomic<bool> change{ false }; static bool cache = false, redimensionne = false, horsLigne = false; // hors ligne : le son est calculé pour un export, sans se presser
 static double debit; static int32_t blocMax; static int entreesCanaux = 0, sortiesCanaux = 0; static uint32_t latence = 0;
@@ -136,8 +138,50 @@ struct Ecouteur : Objet<IComponentHandler, IComponentHandler2, IComponentHandler
 };
 static void activer(bool oui) { if (oui) { composant->setActive(1); processeur->setProcessing(1); latence = processeur->getLatencySamples(); } else { processeur->setProcessing(0); composant->setActive(0); } }
 
+/* ---------- un fichier tiré hors de la fenêtre de l'effet ---------- */
+// Certains effets donnent leur résultat à glisser (« Drag to DAW »). Leur fenêtre couvre la playlist et ils tournent dans un autre programme que la page :
+// on prend la main au moment où ils lancent le glisser de Windows, on efface leur fenêtre, et la page montre elle-même où le son tombera.
+static decltype(&DoDragDrop) vraiGlisser = DoDragDrop; static std::atomic<bool> glisse{ false }; static bool voile = false;
+struct Souris { int32_t x, y, l, h; uint32_t etat; }; // place dans la page, taille de la page ; etat : 1 au-dessus de Nexus Music · 4 bouton tenu · 8 Échap · 16 au-dessus d'un autre programme ; vers la page aussi 32 lâché · 64 abandonné
+static std::mutex verrouSouris; static Souris inventee{};
+/** La fenêtre où la page est dessinée, dans celle de Nexus Music. */
+static HWND page() { static HWND p = nullptr; if (p && IsWindow(p)) return p; p = nullptr; EnumChildWindows(mere, [](HWND h, LPARAM l) -> BOOL { wchar_t n[64]; if (GetClassNameW(h, n, 64) && !wcscmp(n, L"Chrome_RenderWidgetHostHWND") && IsWindowVisible(h)) { *(HWND*)l = h; return FALSE; } return TRUE; }, (LPARAM)&p); return p ? p : mere; }
+static Souris lireSouris() {
+  if (cache) { std::lock_guard g(verrouSouris); return inventee; }
+  POINT p{}; GetCursorPos(&p); auto tenu = [](int t) { return (GetAsyncKeyState(t) & 0x8000) != 0; }; HWND sous = GetAncestor(WindowFromPoint(p), GA_ROOT); DWORD pid = 0; if (sous) GetWindowThreadProcessId(sous, &pid);
+  RECT c{}; GetClientRect(page(), &c); Souris s{ 0, 0, c.right, c.bottom, (sous == mere ? 1u : pid && pid != GetCurrentProcessId() ? 16u : 0u) | (tenu(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) ? 4u : 0u) | (tenu(VK_ESCAPE) ? 8u : 0u) }; ScreenToClient(page(), &p); s.x = p.x; s.y = p.y; return s;
+}
+static std::vector<std::wstring> fichiersDe(IDataObject* d) {
+  std::vector<std::wstring> l; FORMATETC f{ CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL }; STGMEDIUM m{}; if (!d || FAILED(d->GetData(&f, &m))) return l;
+  auto h = (HDROP)m.hGlobal; UINT n = DragQueryFileW(h, 0xFFFFFFFF, nullptr, 0); for (UINT i = 0; i < n && i < 16; i++) { std::wstring s(DragQueryFileW(h, i, nullptr, 0) + 1, 0); s.resize(DragQueryFileW(h, i, s.data(), (UINT)s.size())); l.push_back(s); } ReleaseStgMedium(&m); return l;
+}
+static bool estSon(const std::wstring& s) { auto i = s.rfind(L'.'); if (i == std::wstring::npos) return false; std::wstring e = s.substr(i + 1); for (auto& c : e) c = towlower(c); for (auto x : { L"wav", L"mp3", L"flac", L"ogg", L"aif", L"aiff" }) if (e == x) return true; return false; }
+static HRESULT WINAPI glisserVersPage(IDataObject* d, IDropSource* source, DWORD permis, DWORD* effet) {
+  auto l = fichiersDe(d); if (l.empty() || !std::all_of(l.begin(), l.end(), estSon) || !(permis & DROPEFFECT_COPY) || (!mere && !cache) || glisse.exchange(true)) return vraiGlisser(d, source, permis, effet);
+  std::string j = "{\"fichiers\":["; for (auto& s : l) { if (j.back() != '[') j += ","; j += json(utf8(s.c_str())); } envoyer('G', j + "]}");
+  PostMessageW(courrier, MSG_VOILER, 1, 0); auto dire = [](Souris s) { envoyer('g', &s, sizeof s); }; Souris debut = lireSouris(), avant{ -1, -1 }; bool parti = false, lache = false, ailleurs = false; int dehors = 0;
+  for (;;) {
+    MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) { PostQuitMessage((int)m.wParam); goto fini; } if (m.message >= WM_MOUSEFIRST && m.message <= WM_MOUSELAST) continue; TranslateMessage(&m); DispatchMessageW(&m); }
+    Souris s = lireSouris(); if (!parti && std::max(abs(s.x - debut.x), abs(s.y - debut.y)) >= 20) parti = true; // un clic un peu tremblant ne pose rien
+    if (s.etat & 8) break; if (!(s.etat & 4)) { lache = parti; if (lache) { s.etat |= 32; dire(s); } break; }
+    dehors = s.etat & 16 ? dehors + 1 : 0; if (dehors > 20) { ailleurs = true; break; } // resté sur un autre programme (l'Explorateur, un autre logiciel) : Windows reprend la main
+    if (parti && memcmp(&s, &avant, sizeof s)) { avant = s; dire(s); } MsgWaitForMultipleObjectsEx(0, nullptr, 12, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+  }
+fini:
+  if (!lache) dire({ 0, 0, 0, 0, 64 }); HRESULT r = lache ? DRAGDROP_S_DROP : DRAGDROP_S_CANCEL; if (effet) *effet = lache ? DROPEFFECT_COPY : DROPEFFECT_NONE; if (ailleurs) r = vraiGlisser(d, source, permis, effet);
+  PostMessageW(courrier, MSG_VOILER, 0, lache); glisse = false; return r;
+}
+/** L'effet appelle notre fonction au lieu de celle de Windows. Le fichier du plugin n'est pas touché : seulement sa copie en mémoire. */
+static HWND WINAPI sousLaSouris(POINT) { return contenu ? GetWindow(contenu, GW_CHILD) : nullptr; } // essais : la fenêtre est hors de l'écran, Windows ne la trouve pas sous la souris
+static void detourner(HMODULE m) {
+  auto b = (uint8_t*)m; auto nt = (IMAGE_NT_HEADERS*)(b + ((IMAGE_DOS_HEADER*)b)->e_lfanew); auto dossier = [&](int i) { return nt->OptionalHeader.DataDirectory[i].VirtualAddress; };
+  auto table = [&](DWORD nom, DWORD noms, DWORD adresses) { const bool ole = !_stricmp((char*)b + nom, "ole32.dll"); if (!noms || (!ole && (!cache || _stricmp((char*)b + nom, "user32.dll")))) return; const char* cherche = ole ? "DoDragDrop" : "WindowFromPoint"; void* notre = ole ? (void*)glisserVersPage : (void*)sousLaSouris; auto n = (IMAGE_THUNK_DATA*)(b + noms); auto a = (void**)(b + adresses); for (; n->u1.AddressOfData; n++, a++) if (!IMAGE_SNAP_BY_ORDINAL(n->u1.Ordinal) && !strcmp(((IMAGE_IMPORT_BY_NAME*)(b + n->u1.AddressOfData))->Name, cherche)) { DWORD p; if (VirtualProtect(a, sizeof *a, PAGE_READWRITE, &p)) { *a = notre; VirtualProtect(a, sizeof *a, p, &p); } } };
+  if (auto o = dossier(IMAGE_DIRECTORY_ENTRY_IMPORT)) for (auto d = (IMAGE_IMPORT_DESCRIPTOR*)(b + o); d->Name; d++) table(d->Name, d->OriginalFirstThunk, d->FirstThunk);
+  if (auto o = dossier(IMAGE_DIRECTORY_ENTRY_DELAY_IMPORT)) for (auto d = (IMAGE_DELAYLOAD_DESCRIPTOR*)(b + o); d->DllNameRVA; d++) if (d->Attributes.RvaBased) table(d->DllNameRVA, d->ImportNameTableRVA, d->ImportAddressTableRVA);
+}
+
 static void ouvrirEffet(const wchar_t* chemin) {
-  HMODULE m = LoadLibraryExW(chemin, nullptr, LOAD_WITH_ALTERED_SEARCH_PATH); if (!m) echouer("chargement " + std::to_string(GetLastError()));
+  HMODULE m = LoadLibraryExW(chemin, nullptr, LOAD_WITH_ALTERED_SEARCH_PATH); if (!m) echouer("chargement " + std::to_string(GetLastError())); if (!horsLigne) detourner(m);
   if (auto init = (bool(__stdcall*)())GetProcAddress(m, "InitDll")) init();
   auto fabrique = (IPluginFactory * (__stdcall*)()) GetProcAddress(m, "GetPluginFactory"); if (!fabrique) echouer("ce n'est pas un VST3"); IPluginFactory* f = fabrique(); if (!f) echouer("usine absente");
   auto hote = new Hote; IPluginFactory3* f3 = nullptr; if (f->queryInterface(IPluginFactory3::iid.o, (void**)&f3) == kResultOk && f3) f3->setHostContext(hote);
@@ -185,6 +229,7 @@ static DWORD WINAPI filSon(void*) {
       if (r != kResultOk) { memcpy(rendu.data(), son, n * 4); memcpy(rendu.data() + n, son + h.n, n * 4); } else { memcpy(rendu.data(), s[0].data(), n * 4); memcpy(rendu.data() + n, s[sortiesCanaux > 1 ? 1 : 0].data(), n * 4); }
       envoyer('A', rendu.data(), n * 8);
       if (sortants->nb) { std::lock_guard g(verrouReglages); for (int i = 0; i < sortants->nb; i++) if (!sortants->files[i]->pts.empty()) versVue[sortants->files[i]->id] = sortants->files[i]->pts.back().second; }
+    } else if (type == 'P') { if (cache && taille == 1 + sizeof(Souris)) { std::lock_guard g(verrouSouris); memcpy(&inventee, c, sizeof(Souris)); }
     } else { auto copie = new Octets(c, c + taille - 1); if (!PostMessageW(courrier, type == 'E' ? MSG_MONTRER : type == 'H' ? MSG_CACHER : type == 'S' ? MSG_LIRE : type == 'R' ? MSG_REMETTRE : type == 'N' ? MSG_LISTE : type == 'C' && cache ? MSG_ESSAI : WM_NULL, 0, (LPARAM)copie)) delete copie; }
   }
   // Nexus Music est fermé, ou n'a plus besoin de l'effet. Certains effets ne savent pas s'arrêter seuls : on n'attend pas plus d'une seconde et demie.
@@ -201,7 +246,7 @@ struct Cadre : Objet<IPlugFrame> {
 };
 static void fermerVue() { if (vue) { vue->setFrame(nullptr); vue->removed(); vue->release(); vue = nullptr; } if (fenetre) { auto f = fenetre; fenetre = contenu = nullptr; DestroyWindow(f); envoyer('F'); change = true; } }
 static void montrer() {
-  if (fenetre) { ShowWindow(fenetre, SW_SHOWNORMAL); SetForegroundWindow(fenetre); return; }
+  if (fenetre) { voile = false; ShowWindow(fenetre, SW_SHOWNORMAL); SetForegroundWindow(fenetre); return; }
   if (!controleur || !(vue = controleur->createView("editor"))) { envoyer('F', "sans fenetre"); return; } if (vue->isPlatformTypeSupported("HWND") != kResultOk) { vue->release(); vue = nullptr; envoyer('F', "sans fenetre"); return; }
   bool souple = vue->canResize() == kResultOk; DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN | (souple ? WS_THICKFRAME : 0), ex = WS_EX_TOOLWINDOW;
   fenetre = CreateWindowExW(ex, L"NexusVst", titre.c_str(), style, cache ? -30000 : CW_USEDEFAULT, cache ? -30000 : CW_USEDEFAULT, 600, 400, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr); BOOL sombre = TRUE; DwmSetWindowAttribute(fenetre, 20, &sombre, sizeof sombre);
@@ -252,7 +297,7 @@ static void direTouches() { std::map<ParamID, ParamValue> v; { std::lock_guard g
 
 /** La fenêtre reste au-dessus de Nexus Music, mais pas au-dessus des autres programmes. */
 static void suivreFenetre() {
-  if (!fenetre || cache) return; if (mere) { bool reduite = IsIconic(mere), vue = IsWindowVisible(fenetre); if (reduite == vue) ShowWindow(fenetre, reduite ? SW_HIDE : SW_SHOWNA); if (reduite) return; } HWND a = GetForegroundWindow(); DWORD pid = 0; if (a) GetWindowThreadProcessId(a, &pid); bool haut = pid == parent || pid == GetCurrentProcessId(), est = GetWindowLongW(fenetre, GWL_EXSTYLE) & WS_EX_TOPMOST;
+  if (!fenetre || cache || voile) return; if (mere) { bool reduite = IsIconic(mere), vue = IsWindowVisible(fenetre); if (reduite == vue) ShowWindow(fenetre, reduite ? SW_HIDE : SW_SHOWNA); if (reduite) return; } HWND a = GetForegroundWindow(); DWORD pid = 0; if (a) GetWindowThreadProcessId(a, &pid); bool haut = pid == parent || pid == GetCurrentProcessId(), est = GetWindowLongW(fenetre, GWL_EXSTYLE) & WS_EX_TOPMOST;
   if (haut != est) { SetWindowPos(fenetre, haut ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); if (!haut && a) SetWindowPos(fenetre, a, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
 }
 /** Donne tout de suite à l'effet les réglages tournés dans sa fenêtre, même si aucun son ne passe. */
@@ -278,10 +323,13 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case MSG_REMETTRE: if (o) remettreReglages(*o); delete o; return 0;
     case MSG_LISTE: listerBoutons(); delete o; return 0;
     case MSG_TROUVE: boutonTrouve(w == 1, (ParamID)l); return 0;
-    case MSG_ESSAI: { int32_t q[2]; if (o && o->size() == 8 && contenu) { memcpy(q, o->data(), 8); POINT p{ q[0], q[1] }; HWND c = GetWindow(contenu, GW_CHILD); if (c) { ClientToScreen(contenu, &p); ScreenToClient(c, &p); PostMessageW(c, WM_RBUTTONDOWN, MK_RBUTTON, MAKELPARAM(p.x, p.y)); PostMessageW(c, WM_RBUTTONUP, 0, MAKELPARAM(p.x, p.y)); } } delete o; return 0; } // essais : un clic droit dans la fenêtre cachée
+    // le temps de tirer un son, la fenêtre s'efface ; après l'avoir posé, on le laisse voir un instant
+    case MSG_VOILER: if (w) { KillTimer(courrier, 2); voile = true; if (fenetre && !cache) { ShowWindow(fenetre, SW_HIDE); if (mere) SetForegroundWindow(mere); } } else if (l) SetTimer(courrier, 2, 1500, nullptr); else { voile = false; if (fenetre && !cache) ShowWindow(fenetre, SW_SHOWNA); } return 0;
+    case MSG_ESSAI: { int32_t q[2]; if (o && o->size() == 16 && contenu) { int32_t k[4]; memcpy(k, o->data(), 16); POINT p{ k[0], k[1] }; HWND c = GetWindow(contenu, GW_CHILD); if (c) { ClientToScreen(contenu, &p); ScreenToClient(c, &p); PostMessageW(c, (UINT)k[2], (WPARAM)k[3], MAKELPARAM(p.x, p.y)); } } if (o && o->size() == 8 && contenu) { memcpy(q, o->data(), 8); POINT p{ q[0], q[1] }; HWND c = GetWindow(contenu, GW_CHILD); if (c) { ClientToScreen(contenu, &p); ScreenToClient(c, &p); PostMessageW(c, WM_RBUTTONDOWN, MK_RBUTTON, MAKELPARAM(p.x, p.y)); PostMessageW(c, WM_RBUTTONUP, 0, MAKELPARAM(p.x, p.y)); } } delete o; return 0; } // essais : un clic droit dans la fenêtre cachée
     case MSG_RELANCER: { std::lock_guard g(verrouSon); uint32_t avant = latence; activer(false); activer(true); if (latence != avant) { uint32_t v = latence; envoyer('L', &v, 4); } } return 0;
     case MSG_FIN: { fermerVue(); { std::lock_guard g(verrouSon); activer(false); } TerminateProcess(GetCurrentProcess(), 0); }
     case WM_TIMER: {
+      if (w == 2) { KillTimer(courrier, 2); if (!glisse) { voile = false; if (fenetre && !cache) ShowWindow(fenetre, SW_SHOWNA); } return 0; }
       suivreFenetre(); direTouches(); static int tour = 0; if (++tour % 8 == 0 && change.exchange(false)) envoyer('D'); std::map<ParamID, ParamValue> v; { std::lock_guard g(verrouReglages); v.swap(versVue); } if (controleur) for (auto [id, x] : v) controleur->setParamNormalized(id, x); return 0; }
     case WM_CLOSE: if (h == fenetre) { fermerVue(); return 0; } break;
     case WM_SIZING: if (h == fenetre && vue) { auto r = (RECT*)l; RECT c{}, f{}; GetClientRect(h, &c); GetWindowRect(h, &f); int bl = f.right - f.left - c.right, bh = f.bottom - f.top - c.bottom; ViewRect v{ 0, 0, r->right - r->left - bl, r->bottom - r->top - bh }; if (vue->checkSizeConstraint(&v) == kResultOk) { if (w == WMSZ_LEFT || w == WMSZ_TOPLEFT || w == WMSZ_BOTTOMLEFT) r->left = r->right - (v.right - v.left) - bl; else r->right = r->left + v.right - v.left + bl; if (w == WMSZ_TOP || w == WMSZ_TOPLEFT || w == WMSZ_TOPRIGHT) r->top = r->bottom - (v.bottom - v.top) - bh; else r->bottom = r->top + v.bottom - v.top + bh; } return TRUE; } break;

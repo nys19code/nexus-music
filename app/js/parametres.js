@@ -45,15 +45,17 @@ export async function ouvrirMicro({ mono = false } = {}) {
 
 /* ---------- essai du micro : seulement sur demande, rien n'est enregistré ---------- */
 function arreterMicro() { const e = essaiMicro; essaiMicro = null; if (!e) return; clearInterval(e.minuterie); e.flux?.getTracks().forEach((x) => x.stop()); e.ctx?.close(); e.fin(); }
+/** La barre montre le niveau et la voix ressort dans la sortie choisie, telle qu'elle serait enregistrée. Si le micro reprend les enceintes, le son s'emballe : le retour se coupe. */
 async function testerMicro(barre, texte, bouton) {
   if (essaiMicro) return arreterMicro();
   const e = essaiMicro = { fin: () => { barre.style.transform = 'scaleX(0)'; texte.textContent = ''; bouton.textContent = t('Tester'); } }; bouton.textContent = t('Arrêter');
   try {
-    e.flux = await ouvrirMicro();
+    e.flux = await ouvrirMicro({ mono: true });
     if (essaiMicro !== e) { e.flux.getTracks().forEach((x) => x.stop()); return; }
-    e.ctx = new AudioContext(p.debitEntree ? { sampleRate: p.debitEntree } : {}); const a = e.ctx.createAnalyser(), v = new Float32Array(a.fftSize); e.ctx.createMediaStreamSource(e.flux).connect(a);
-    texte.textContent = t('Parle ou joue : la barre doit bouger. Reçu à {n} kHz.', { n: nombre(e.ctx.sampleRate / 1000) }); let niveau = 0;
-    e.minuterie = setInterval(() => { a.getFloatTimeDomainData(v); let m = 0; for (const x of v) m = Math.max(m, Math.abs(x)); niveau = Math.max(m, niveau * .92); barre.style.transform = `scaleX(${Math.min(1, Math.sqrt(niveau))})`; }, 33);
+    e.ctx = new AudioContext({ latencyHint: 'interactive', ...(p.debitEntree ? { sampleRate: p.debitEntree } : {}) }); const a = e.ctx.createAnalyser(), v = new Float32Array(a.fftSize), retour = e.ctx.createGain(), s = e.ctx.createMediaStreamSource(e.flux); s.connect(a); try { await e.ctx.setSinkId(moteur.ctx.sinkId); } catch (err) { console.info(err); } if (essaiMicro !== e) return;
+    retour.gain.setValueAtTime(0, e.ctx.currentTime); retour.gain.linearRampToValueAtTime(1, e.ctx.currentTime + .15); s.connect(retour).connect(e.ctx.destination); e.retour = retour; let fort = 0;
+    texte.textContent = t('Parle ou joue : la barre bouge et tu t’entends. Reçu à {n} kHz.', { n: nombre(e.ctx.sampleRate / 1000) }); let niveau = 0;
+    e.minuterie = setInterval(() => { a.getFloatTimeDomainData(v); let m = 0; for (const x of v) m = Math.max(m, Math.abs(x)); fort = m > .97 ? fort + 1 : 0; if (fort > 20 && e.retour) { retour.disconnect(); e.retour = null; texte.textContent = t('Retour coupé : le son saturait. Mets un casque, ou baisse le micro.'); } niveau = Math.max(m, niveau * .92); barre.style.transform = `scaleX(${Math.min(1, Math.sqrt(niveau))})`; }, 33);
   } catch (err) { console.info(err); arreterMicro(); texte.textContent = t(err.name === 'NotAllowedError' ? 'Windows bloque l’accès au micro. Autorise-le dans Paramètres > Confidentialité et sécurité > Microphone.' : 'Cette entrée ne répond pas. Vérifie qu’elle est bien branchée.'); }
 }
 function testerSortie() { moteur.reveiller(); const c = { id: 'libre', libre: true, son: 'epiano' }, d = moteur.ctx.currentTime + .02; [0, 4, 7, 12].forEach((k, i) => moteur.note(c, RACINE + k, .8, d + i * .13, .6)); }
@@ -76,10 +78,10 @@ export function ouvrirParametres() {
       apparence: () => [...bascule('titre-theme', t('Thème'), [['sombre', t('Sombre')], ['clair', t('Clair')], ['systeme', t('Comme Windows')]], () => p.theme, (v) => { p.theme = v; garderPreferences(); appliquerTheme(); }),
         creer('span', { id: 'titre-couleur' }, t('Couleur')), creer('div', { class: 'teintes', role: 'radiogroup', 'aria-labelledby': 'titre-couleur' }, pastille(null, t('Neutre')), ...TEINTES.map((c, i) => pastille(c, t('Couleur {n}', { n: i + 1 }))), creer('label', { class: `teinte libre${libre ? ' prise' : ''}`, 'data-aide': 'Choisir une autre couleur', style: libre ? `--c:${p.couleur}` : null }, champ)), creer('hr'),
         ...bascule('titre-langue', t('Langue'), [['fr', 'Français', { lang: 'fr' }], ['en', 'English', { lang: 'en' }]], () => p.langue, (l) => { actions.langue(l); entete(); })],
-      son: () => [...choix(t('Sortie son'), 'sortie-son', liste(sorties, p.sortie), valeur(sorties, p.sortie), async (v) => { garder('sortie', sorties)(v); await brancherSortie(); }), creer('button', { class: 'petit', id: 'tester-sortie', onclick: testerSortie }, t('Tester')),
+      son: () => [...choix(t('Sortie son'), 'sortie-son', liste(sorties, p.sortie), valeur(sorties, p.sortie), async (v) => { garder('sortie', sorties)(v); arreterMicro(); await brancherSortie(); }), creer('button', { class: 'petit', id: 'tester-sortie', onclick: testerSortie }, t('Tester')),
         ...choix(t('Débit de sortie'), 'debit-sortie', debits, p.debitSortie, async (v) => { await changerDebit(+v); remplir(); }), rien(), creer('p', {}, t('Un débit plus haut demande plus de travail à l’ordinateur. En cas de doute, garde Automatique.')), creer('hr'),
         ...choix(t('Entrée son'), 'entree-son', liste(entrees, p.entree), valeur(entrees, p.entree), (v) => { garder('entree', entrees)(v); arreterMicro(); }), micro,
-        ...choix(t('Débit d’entrée'), 'debit-entree', debits, p.debitEntree, (v) => { p.debitEntree = +v; garderPreferences(); arreterMicro(); }), rien(), creer('div', { class: 'niveau-micro' }, barre), texte, creer('p', {}, t('Cette entrée sert à enregistrer ta voix. Mets un casque : sinon le micro enregistre aussi la musique.'))],
+        ...choix(t('Débit d’entrée'), 'debit-entree', debits, p.debitEntree, (v) => { p.debitEntree = +v; garderPreferences(); arreterMicro(); }), rien(), creer('div', { class: 'niveau-micro' }, barre), texte, creer('p', {}, t('Cette entrée sert à enregistrer ta voix. Mets un casque : sinon le micro reprend le son des enceintes.'))],
       midi: () => [...choix(t('Clavier MIDI'), 'clavier-midi', [['', t('Tous ceux qui sont branchés')], ...clv.map((x) => [x.id, x.name]), ...(p.midi && !midi ? [['absent', t('{nom} (débranché)', { nom: p.midi.nom })]] : [])], p.midi ? midi?.id ?? 'absent' : '', (v) => { if (v !== 'absent') choisirMidi(clv.find((x) => x.id === v) ?? null); }), rien(),
         creer('p', {}, clv.length ? t('Joue : le son choisi dans le channel rack répond, ou l’instrument dont la page est ouverte.') : t('Aucun clavier MIDI branché. Branche-le quand tu veux : il est reconnu tout de suite.'))],
     };

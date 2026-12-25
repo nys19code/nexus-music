@@ -8,6 +8,7 @@ import { Playlist } from './playlist.js';
 import { ouvert, ouvrir, toutFermer, basculer, installerPanneaux, placer, etatPanneaux } from './panneaux.js';
 import { choisirSon, deposerPacks, installerBibliotheque, ouvrirBibliotheque, quitterBibliotheque } from './bibliotheque.js';
 import { installerDepot, viserSon, demarquer } from './glisser.js';
+import * as tirage from './tirage.js';
 import { installerMixeur, ouvrirMixeur, quitterMixeur, suivreMixeur } from './mixeur.js';
 import { installerPlugins, ouvrirPlugins } from './plugins.js';
 import { installerInstruments, ouvrirInstrument, ouvrirListe, pageOuverte, pageFermee, decalerClavier } from './instruments.js';
@@ -42,7 +43,7 @@ const actions = { ouvrir, choisirSon, mode, ouvrirMotif, transport, ouvrirEffets
 installerBibliotheque(moteur, actions); fichiers.installerFichiers(() => moteur.ctx, terminer);
 charger(projetVide()); installerRack(moteur, actions);
 const piano = new Piano(moteur), playlist = new Playlist(moteur, actions);
-installerDepot(playlist); installerMixeur(moteur); installerPlugins(playlist); installerInstruments(moteur, actions); installerEnregistrement(moteur, playlist, actions); installerAutomation(moteur, playlist, actions); installerEffets(moteur, { garder: fichiers.garderBientot, automatiser }); quand('effets', () => playlist.pistes());
+installerDepot(playlist); installerMixeur(moteur); installerPlugins(playlist); installerInstruments(moteur, actions); installerEnregistrement(moteur, playlist, actions); installerAutomation(moteur, playlist, actions); tirage.installerTirage({ playlist, moteur, fichiers, montrerRack: () => actions.ouvrir('rack') }); installerEffets(moteur, { garder: fichiers.garderBientot, automatiser, tirage }); quand('effets', () => playlist.pistes());
 
 function transport() {
   $$('[data-mode]').forEach((b) => b.setAttribute('aria-checked', b.dataset.mode === etat.mode));
@@ -97,10 +98,8 @@ $('#menu-projet').addEventListener('click', (e) => menu(e.currentTarget, [
   { nom: t('Enregistrer'), raccourci: 'Ctrl+S', faire: () => fichiers.enregistrer() }, { nom: t('Enregistrer sous…'), raccourci: t('Ctrl+Maj+S'), faire: () => fichiers.enregistrer(true) }, { nom: t('Exporter en audio…'), raccourci: 'Ctrl+E', faire: exporter },
   { nom: t('Renommer le projet'), faire: () => renommer($('#nom-projet'), etat.projet.nom, nommer) }, '-', { nom: t('Ouvrir l’exemple'), faire: exemple }, '-', { nom: t('Paramètres…'), raccourci: 'Ctrl+,', faire: ouvrirParametres },
 ]));
-$('#exemple').addEventListener('click', async () => { await exemple(); if (!moteur.enLecture) lire(); });
 
 /* ---------- barre de l'éditeur ---------- */
-$('#ouvrir-rack').addEventListener('click', () => ouvrir('rack'));
 $$('[data-motif=choix]').forEach((b) => b.addEventListener('click', (e) => menu(e.currentTarget, [...etat.projet.motifs.map((m) => ({ nom: m.nom, couleur: m.couleur, coche: m === motifActif(), faire: () => { etat.motif = m.id; signaler('motif'); } })), '-', { nom: t('Nouveau motif'), faire: () => { ajouterMotif(); valider('motifs', 'motif'); } }])));
 $('#choix-canal').addEventListener('click', (e) => menu(e.currentTarget, [...etat.projet.canaux.map((c) => ({ nom: c.nom, couleur: c.couleur, coche: c === canalActif(), faire: () => choisirCanal(c) })), '-', { nom: t('Ajouter un son…'), faire: () => choisirSon() }]));
 const allonger = (d) => { const m = motifActif(), n = m.mesures + d; if (n < 1) return; changerMesures(m, n); valider('mesures', 'playlist'); };
@@ -110,7 +109,7 @@ for (const [q, d] of [['moins', -1], ['plus', 1]]) $$(`[data-motif=${q}]`).forEa
 const AIDES = {
   rack: 'Clic : allumer ou éteindre un pas · Glisser : en peindre plusieurs · Clic droit : effacer · Icône clavier : écrire une mélodie avec ce son',
   biblio: 'Clic : écouter · Glisser dans le channel rack : ajouter ou remplacer un son · Glisser sur une piste : le poser dans la playlist',
-  mixeur: 'Glisser un curseur : régler le volume · Double-clic : revenir à 80 % · Clic droit : créer une automation · M : couper · S : écouter seul', plugins: 'Glisser un plugin sur une piste : l’ajouter · Clic sur les effets d’une piste : les ouvrir, les couper ou les retirer · Clic droit sur un bouton du plugin : créer une automation',
+  mixeur: 'Glisser un curseur : régler le volume · Double-clic : revenir à 100 % · Clic droit : créer une automation · M : couper · S : écouter seul', plugins: 'Glisser un plugin sur une piste : l’ajouter · Clic sur les effets d’une piste : les ouvrir, les couper ou les retirer · Clic droit sur un bouton du plugin : créer une automation',
   instruments: 'Clic : écouter · + ou double-clic : ouvrir l’instrument · Glisser dans le channel rack : ajouter ou remplacer un son', instrument: 'Souris, lettres du clavier ou clavier MIDI : jouer · Flèches gauche et droite : changer d’octave · Glisser un bouton : le régler · Clic droit : créer une automation',
   crayon: { playlist: 'Clic : poser le motif choisi · Glisser un clip : le déplacer · Bords : l’allonger ou le raccourcir · Clic droit : toutes les actions · Maj + glisser : copier · Ctrl + molette : zoomer', piano: 'H : rendre plus humain · Clic : poser une note, tirer à droite pour l’allonger · Bords : changer la durée · Clic droit : supprimer · Maj + glisser : copier · Ctrl + glisser : sélectionner' },
   selection: 'Glisser dans le vide : sélectionner · Ctrl+C, Ctrl+V : copier, coller · Ctrl+D : dupliquer à la suite · Suppr : effacer', gomme: 'Clic ou glisser : effacer', couper: 'Clic : couper en deux à cet endroit',
@@ -169,8 +168,8 @@ function image() {
 quand('langue', () => { maison.traduireMaison(); transport(); reglages(); editeur(); aide(); fichiers.garderBientot(); });
 const A_L_OUVERTURE = { biblio: [ouvrirBibliotheque, quitterBibliotheque], mixeur: [ouvrirMixeur, quitterMixeur], plugins: [ouvrirPlugins], instruments: [ouvrirListe, quitterBibliotheque], instrument: [pageOuverte, pageFermee] };
 installerPanneaux({
-  ouvre: (nom) => { activer(nom); $('#ouvrir-rack').hidden = ouvert('rack'); A_L_OUVERTURE[nom]?.[0](); },
-  ferme: (nom) => { if (zone === nom) activer('playlist'); $('#ouvrir-rack').hidden = ouvert('rack'); A_L_OUVERTURE[nom]?.[1]?.(); },
+  ouvre: (nom) => { activer(nom); A_L_OUVERTURE[nom]?.[0](); },
+  ferme: (nom) => { if (zone === nom) activer('playlist'); A_L_OUVERTURE[nom]?.[1]?.(); },
   change: mesurerVues,
 });
 maison.installerMaison({ quitter: async () => { await terminer(); if (moteur.enLecture) moteur.arreter(); transport(); }, entrer: () => { mode(etat.projet.clips.length ? 'morceau' : 'motif'); playlist.vue.invalider(); }, exemple: async () => { if (!(await fichiers.nouveau(projetExemple()))) return false; etat.modifie = false; reglages(); return true; } });

@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('pont', {
   export: { choisir: (p) => ipcRenderer.invoke('export:choisir', p), ecrire: (octets, debit) => ipcRenderer.invoke('export:ecrire', octets, debit), montrer: () => ipcRenderer.send('export:montrer') },
   theme: (t) => ipcRenderer.send('theme', t),
   rangerSons: (gardes) => ipcRenderer.invoke('son:ranger', gardes),
-  avantFermeture: (fn) => ipcRenderer.on('avant-fermeture', async () => { try { await fn(); } finally { ipcRenderer.send('ferme'); } }),
+  /** `fn` répond faux pour rester ouvert. Windows sait tout de suite que la page s'en occupe : elle peut alors prendre le temps de poser une question. */
+  avantFermeture: (fn) => { let encours = false; ipcRenderer.on('avant-fermeture', async () => { ipcRenderer.send('fermeture:vue'); if (encours) return; encours = true; let oui = true; try { oui = (await fn()) !== false; } catch (e) { console.error(e); } encours = false; ipcRenderer.send('fermeture:reponse', oui); }); },
   pleinEcran: () => ipcRenderer.send('plein-ecran'),
 });

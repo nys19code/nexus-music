@@ -5,6 +5,8 @@
 #include <vector>
 #define NOMINMAX
 #include <windows.h>
+#include <ole2.h>
+#pragma comment(lib, "ole32")
 #include "vst3.h"
 using namespace vst;
 static const Uid CID{ 0x4E657875, 0x73457373, 0x61690000, 0x00000001 };
@@ -26,12 +28,23 @@ struct Effet : IComponent, IAudioProcessor, IEditController {
   tresult __stdcall getParamStringByValue(ParamID, ParamValue, String128) override { return kNotImplemented; } tresult __stdcall getParamValueByString(ParamID, char16_t*, ParamValue&) override { return kNotImplemented; } ParamValue __stdcall normalizedParamToPlain(ParamID, ParamValue v) override { return v; } ParamValue __stdcall plainParamToNormalized(ParamID, ParamValue v) override { return v; }
   ParamValue __stdcall getParamNormalized(ParamID) override { return gain; } tresult __stdcall setParamNormalized(ParamID, ParamValue v) override { gain = (float)v; return kResultOk; } tresult __stdcall setComponentHandler(IComponentHandler* h) override { ecouteur = h; return kResultOk; } IPlugView* __stdcall createView(FIDString) override;
 };
+/** Appuyer dans sa moitié droite tire le fichier nommé par NEXUS_MUSIC_TIRE, comme le bouton « Drag to DAW » de certains plugins : depuis un autre fil. */
+struct Depot { DWORD debut; POINT p; BOOL nc, large; }; // DROPFILES, sans l'en-tête du shell dont les noms se confondent avec ceux de VST
+template <class I> struct Com : I { ULONG n = 1; HRESULT __stdcall QueryInterface(REFIID i, void** o) override { if (i == IID_IUnknown || i == __uuidof(I)) { *o = this; ++n; return S_OK; } *o = nullptr; return E_NOINTERFACE; } ULONG __stdcall AddRef() override { return ++n; } ULONG __stdcall Release() override { return --n; } };
+struct Donnee : Com<IDataObject> {
+  wchar_t f[1024]{}; HRESULT __stdcall GetData(FORMATETC* q, STGMEDIUM* m) override { if (q->cfFormat != CF_HDROP) return DV_E_FORMATETC; size_t l = (wcslen(f) + 2) * 2; auto h = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, sizeof(Depot) + l); auto d = (Depot*)GlobalLock(h); d->debut = sizeof *d; d->large = TRUE; memcpy(d + 1, f, l - 2); GlobalUnlock(h); *m = { TYMED_HGLOBAL }; m->hGlobal = h; return S_OK; }
+  HRESULT __stdcall GetDataHere(FORMATETC*, STGMEDIUM*) override { return E_NOTIMPL; } HRESULT __stdcall QueryGetData(FORMATETC* q) override { return q->cfFormat == CF_HDROP ? S_OK : DV_E_FORMATETC; } HRESULT __stdcall GetCanonicalFormatEtc(FORMATETC*, FORMATETC*) override { return E_NOTIMPL; } HRESULT __stdcall SetData(FORMATETC*, STGMEDIUM*, BOOL) override { return E_NOTIMPL; }
+  HRESULT __stdcall EnumFormatEtc(DWORD, IEnumFORMATETC**) override { return E_NOTIMPL; } HRESULT __stdcall DAdvise(FORMATETC*, DWORD, IAdviseSink*, DWORD*) override { return E_NOTIMPL; } HRESULT __stdcall DUnadvise(DWORD) override { return E_NOTIMPL; } HRESULT __stdcall EnumDAdvise(IEnumSTATDATA**) override { return E_NOTIMPL; }
+};
+struct Source : Com<IDropSource> { HRESULT __stdcall QueryContinueDrag(BOOL e, DWORD t) override { return e ? DRAGDROP_S_CANCEL : t & MK_LBUTTON ? S_OK : DRAGDROP_S_DROP; } HRESULT __stdcall GiveFeedback(DWORD) override { return DRAGDROP_S_USEDEFAULTCURSORS; } };
+static DWORD WINAPI tirer(void*) { OleInitialize(nullptr); static Donnee d; static Source s; DWORD e = 0; if (GetEnvironmentVariableW(L"NEXUS_MUSIC_TIRE", d.f, 1020)) DoDragDrop(&d, &s, DROPEFFECT_COPY, &e); OleUninitialize(); return 0; }
+static WNDPROC ancienne; static LRESULT CALLBACK surFenetre(HWND h, UINT m, WPARAM w, LPARAM l) { if (m == WM_LBUTTONDOWN && LOWORD(l) > 160) CloseHandle(CreateThread(nullptr, 0, tirer, nullptr, 0, nullptr)); return CallWindowProcW(ancienne, h, m, w, l); }
 /** Ouvrir sa fenêtre suffit à changer son réglage : le son passe à un quart. */
 struct Vue : IPlugView, IParameterFinder {
   Effet* e; HWND h = nullptr; std::atomic<uint32_t> n{ 1 }; Vue(Effet* x) : e(x) {}
   tresult __stdcall queryInterface(const TUID i, void** o) override { *o = FUnknown::iid.vaut(i) || IPlugView::iid.vaut(i) ? (void*)static_cast<IPlugView*>(this) : IParameterFinder::iid.vaut(i) ? (void*)static_cast<IParameterFinder*>(this) : nullptr; if (!*o) return kNoInterface; ++n; return kResultOk; } uint32_t __stdcall addRef() override { return ++n; } uint32_t __stdcall release() override { auto r = --n; if (!r) delete this; return r; }
   tresult __stdcall findParameter(int32_t x, int32_t, ParamID& id) override { if (x > 160) return kResultFalse; id = 7; return kResultOk; } // son bouton occupe la moitié gauche
-  tresult __stdcall isPlatformTypeSupported(FIDString t) override { return strcmp(t, "HWND") ? kResultFalse : kResultOk; } tresult __stdcall attached(void* p, FIDString) override { h = CreateWindowW(L"STATIC", L"Essai", WS_CHILD | WS_VISIBLE, 0, 0, 320, 180, (HWND)p, nullptr, nullptr, nullptr); if (e->ecouteur) { e->ecouteur->beginEdit(7); e->ecouteur->performEdit(7, .25); e->ecouteur->endEdit(7); } return kResultOk; }
+  tresult __stdcall isPlatformTypeSupported(FIDString t) override { return strcmp(t, "HWND") ? kResultFalse : kResultOk; } tresult __stdcall attached(void* p, FIDString) override { h = CreateWindowW(L"STATIC", L"Essai", WS_CHILD | WS_VISIBLE | SS_NOTIFY, 0, 0, 320, 180, (HWND)p, nullptr, nullptr, nullptr); ancienne = (WNDPROC)SetWindowLongPtrW(h, GWLP_WNDPROC, (LONG_PTR)surFenetre); if (e->ecouteur) { e->ecouteur->beginEdit(7); e->ecouteur->performEdit(7, .25); e->ecouteur->endEdit(7); } return kResultOk; }
   tresult __stdcall removed() override { DestroyWindow(h); return kResultOk; } tresult __stdcall onWheel(float) override { return kResultFalse; } tresult __stdcall onKeyDown(char16_t, int16_t, int16_t) override { return kResultFalse; } tresult __stdcall onKeyUp(char16_t, int16_t, int16_t) override { return kResultFalse; }
   tresult __stdcall getSize(ViewRect* r) override { *r = { 0, 0, 320, 180 }; return kResultOk; } tresult __stdcall onSize(ViewRect*) override { return kResultOk; } tresult __stdcall onFocus(TBool) override { return kResultOk; } tresult __stdcall setFrame(IPlugFrame*) override { return kResultOk; } tresult __stdcall canResize() override { return kResultFalse; } tresult __stdcall checkSizeConstraint(ViewRect*) override { return kResultFalse; }
 };

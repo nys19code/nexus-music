@@ -4,7 +4,7 @@ import { creer, icone, fiche, fermerMenu, menu, souris, avis, $ } from './ui.js'
 import { t } from './langue.js';
 
 const RETARD = 3072, enCours = new Map(), modules = new WeakMap(); // RETARD : échantillons laissés au plugin pour répondre
-let moteur, garder = () => {}, automatiser = () => {};
+let moteur, tirage, garder = () => {}, automatiser = () => {};
 const charge = (ctx) => { let p = modules.get(ctx); if (!p) modules.set(ctx, p = ctx.audioWorklet.addModule('js/fils/effet.js')); return p; };
 const base64 = (b) => new Uint8Array(b).toBase64(), texte = (b) => new TextDecoder().decode(b);
 
@@ -19,7 +19,9 @@ async function demarrer(e, piste, ctx) {
 }
 /** Les réglages à la main des boutons automatisés d'un plugin : il les retrouve au démarrage et après la lecture. */
 const mains = (id) => etat.projet.clips.filter((c) => c.auto?.startsWith(`effet:${id}:`) && c.b != null).map((c) => [0, +c.auto.split(':')[2], c.b]);
-function recevoir(x, { type, octets, texte: message }) {
+/** Retard que le son a déjà pris dans les effets d'avant, en secondes : l'heure lue par le plugin est en avance d'autant. */
+function avantDe(x) { let a = 0; for (const e of moteur.effetsDe(x.piste, x.ctx)) { if (e === x) return a; a += e.latence; } return 0; }
+function recevoir(x, { type, octets, texte: message, sons }) {
   if (enCours.get(x.id) !== x) return;
   if (type === 'O') {
     const d = JSON.parse(texte(octets)); x.pluginLatence = d.latence; const r = reglagesEffets.get(x.id); if (r) x.port.postMessage({ type: 'R', octets: Uint8Array.fromBase64(r).buffer });
@@ -32,14 +34,15 @@ function recevoir(x, { type, octets, texte: message }) {
   else if (type === 'N') { const l = JSON.parse(texte(octets)); for (const f of x.listes.splice(0)) f(l); }
   else if (type === 'V') { x.ouvert = true; x.noeud.port.postMessage({ ouvert: true }); }
   else if (type === 'F') { x.ouvert = false; x.noeud.port.postMessage({ ouvert: false }); if (octets.byteLength) avis(t('« {nom} » n’a pas de fenêtre de réglages.', { nom: x.nom })); else x.port.postMessage({ type: 'S' }); }
+  else if (type === 'G') tirage.commencer(x.id, JSON.parse(texte(octets)).fichiers, avantDe(x)); else if (type === 'g') tirage.suivre(x.id, octets).catch((e) => console.error(e)); else if (type === 'Q') tirage.recevoirSons(x.id, sons);
   else if (type === 'X') perdre(x, octets ? texte(octets) : message); else if (type === 'fin') perdre(x, message);
 }
 /** Le plugin manque ou s'est arrêté : la piste joue sans lui, et on le dit. */
 function perdre(x, raison) {
-  if (x.mort) return; console.info('effet perdu', x.nom, raison); x.mort = true; x.pret = false; x.absent = raison === 'absent'; moteur.brancherPistes(); for (const f of x.attentes.splice(0)) f(); signaler('effets');
+  if (x.mort) return; console.info('effet perdu', x.nom, raison); tirage.abandonner(x.id); x.mort = true; x.pret = false; x.absent = raison === 'absent'; moteur.brancherPistes(); for (const f of x.attentes.splice(0)) f(); signaler('effets');
   avis(t(x.absent ? '« {nom} » n’est pas installé sur cet ordinateur : la piste joue sans lui.' : '« {nom} » s’est arrêté : la piste joue sans lui.', { nom: x.nom }));
 }
-function arreter(x) { enCours.delete(x.id); clearTimeout(x.demande); try { x.port?.postMessage({ type: 'fermer' }); } catch { /* déjà fermé */ } x.noeud?.disconnect(); setTimeout(() => x.port?.close(), 1500); for (const f of x.attentes.splice(0)) f(); }
+function arreter(x) { enCours.delete(x.id); tirage.abandonner(x.id); clearTimeout(x.demande); try { x.port?.postMessage({ type: 'fermer' }); } catch { /* déjà fermé */ } x.noeud?.disconnect(); setTimeout(() => x.port?.close(), 1500); for (const f of x.attentes.splice(0)) f(); }
 function horloge(x) { const m = moteur, a = m.enLecture ? m.ancres.at(-1) : null; x.noeud?.port.postMessage({ horloge: a ? { temps: a.temps, noire: a.tick / 96, tempo: etat.projet.tempo, lecture: etat.mode === 'morceau' } : { temps: 0, noire: m.position.morceau / 96, tempo: etat.projet.tempo, lecture: false } }); }
 
 /** Démarre ce qui manque, arrête ce qui n'est plus sur aucune piste. */
@@ -48,7 +51,7 @@ function accorder() {
   for (const [id, [e, piste]] of voulus) { const x = enCours.get(id); if (!x) demarrer(e, piste, moteur.ctx); else x.piste = piste; } moteur.brancherPistes();
 }
 export function installerEffets(m, options) {
-  moteur = m; garder = options.garder; automatiser = options.automatiser; m.quandHorloge = () => { for (const x of enCours.values()) horloge(x); };
+  moteur = m; ({ garder, automatiser, tirage } = options); m.quandHorloge = () => { for (const x of enCours.values()) horloge(x); };
   m.effetsDe = (piste, ctx) => (pisteParId(piste)?.effets ?? []).filter((e) => e.actif).map((e) => enCours.get(e.id)).filter((x) => x?.pret && x.ctx === ctx);
   quand('projet pistes', accorder);
 }

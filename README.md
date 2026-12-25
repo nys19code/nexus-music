@@ -21,7 +21,7 @@ https://github.com/user-attachments/assets/a0aef2ed-3375-4c12-99c2-6636c307b0c7
 
 ## Ce que fait l'application
 
-À l'ouverture, l'accueil : les projets enregistrés, avec leur nom et leur image. On les range dans des **dossiers** en les glissant, et on les réunit dans des **albums** dont les titres se glissent dans l'ordre voulu. Sans image choisie, un projet montre le dessin de sa playlist. Le logo en haut à gauche ramène à l'accueil.
+À l'ouverture, l'accueil : les projets enregistrés, avec leur nom et leur image. On les range dans des **dossiers** en les glissant, et on les réunit dans des **albums** dont les titres se glissent dans l'ordre voulu. Sans image choisie, un projet montre le dessin de sa playlist. Clic droit sur un projet, « Ajouter un tag » : un nom et une couleur, affichés à droite de son titre, que la recherche trouve aussi. Une flèche revient à la page d'avant. Le logo en haut à gauche ramène à l'accueil.
 
 Dans un projet, seulement la playlist. Les boutons du bas ouvrent les panneaux : channel rack, piano roll, mixage, bibliothèque, plugins, instruments. Recliquer referme.
 
@@ -34,14 +34,14 @@ Les panneaux se déplacent en glissant leur titre (ou leur bouton) : près d'un 
 - **Micro** : le bouton rouge lance la musique trois secondes avant le curseur ; à l'arrêt, la prise se pose dans la playlist, calée sur ce qu'on entendait.
 - **Instruments** : 126 instruments rangés par famille, tous calculés par l'application. Chacun a sa page, avec un clavier (souris, lettres du clavier, clavier MIDI) et ses réglages. Ce qu'on joue pendant l'enregistrement devient un motif dans la playlist.
 - **Synthés** : 49 synthés (basses, leads, plucks, claviers, nappes, effets) avec leur page à boutons : quatre macros, filtre que l'on tire à la souris, enveloppe, effets, et un volet « Avancé » pour les oscillateurs et le mouvement. On tourne pendant que ça joue.
-- **Plugins** : les effets VST3 (64 bits) installés sur l'ordinateur se glissent sur une piste de la playlist, qui les applique à tout ce qu'elle joue. Chacun tourne dans son propre programme : s'il plante, la musique continue. Les instruments VST ne sont pas pris en charge.
+- **Plugins** : les effets VST3 (64 bits) installés sur l'ordinateur se glissent sur une piste de la playlist, qui les applique à tout ce qu'elle joue. Chacun tourne dans son propre programme : s'il plante, la musique continue. Un son que l'on tire hors de la fenêtre d'un plugin (le « Drag to DAW » de VOX FX, par exemple) se pose sur une piste ou dans le channel rack ; si le fichier dit d'où il vient dans le morceau, il s'y colle. Les instruments VST ne sont pas pris en charge.
 - **Automations** : clic droit sur un bouton (mixage, channel rack, instrument, synthé, plugin, volume général), « Créer une automation ». Une courbe se pose dans la playlist et tourne le bouton pendant la lecture, comme à l'export. Clic : ajouter un point ; tirer le milieu d'un trait : le plier ; double-clic : enlever un point ; le titre déplace le clip.
 - **Table de mixage** : une colonne par son, une par piste audio, et le Master.
 - **Bibliothèque** : les sons intégrés et ceux des dossiers de l'ordinateur, rangés par genre d'après leur nom. Import de drum packs (dossier ou `.zip`), filtres par style, recherche, écoute aux flèches, tempo et tonalité affichés. Un son se glisse sur une ligne du channel rack (il la remplace), à côté (il s'ajoute) ou sur une piste. Au premier lancement, `Documents\FL` est ajouté s'il existe.
-- **Paramètres** : thème clair ou sombre, couleur au choix, langue (français ou anglais), sortie et entrée son, débits, clavier MIDI.
+- **Paramètres** : thème clair ou sombre, couleur au choix, langue (français ou anglais), sortie et entrée son (on s'entend pendant l'essai du micro), débits, clavier MIDI.
 - Les sons de l'ordinateur ne sont jamais modifiés ; ceux que l'on utilise sont copiés dans le projet.
 - **Export** : le morceau, ou le passage en boucle, en WAV (24 bits) ou en MP3 (320 kbit/s). Il est calculé plus vite qu'en direct, avec les plugins et le mixage, exactement comme à l'écoute. Menu du projet, en haut à gauche.
-- Annuler et refaire, projets `.nxm` (sons compris), sauvegarde automatique.
+- Annuler et refaire, projets `.nxm` (sons compris), sauvegarde automatique. À la fermeture, l'application propose d'enregistrer ce qui ne l'est pas.
 
 ## Raccourcis
 

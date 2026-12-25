@@ -24,7 +24,7 @@ export function signaler(...types) { const vus = new Set(); for (const t of type
 /* ---------- fabrication ---------- */
 export function nouveauCanal(idSon, extra = {}) {
   const s = sonParId(idSon);
-  return { id: identifiant(), son: idSon, nom: t(s?.nom ?? 'Son'), couleur: s?.couleur ?? COULEURS[9], volume: .8, pan: 0, muet: false, solo: false, ...(s?.synthe ? { synthe: {} } : {}), ...extra };
+  return { id: identifiant(), son: idSon, nom: t(s?.nom ?? 'Son'), couleur: s?.couleur ?? COULEURS[9], volume: 1, pan: 0, muet: false, solo: false, ...(s?.synthe ? { synthe: {} } : {}), ...extra };
 }
 /** Réglages d'un instrument, tournés dans sa page. Zéro partout : le son tel qu'il est. [mini, maxi] */
 export const REGLAGES = { octave: [-3, 3], attaque: [0, 1], relache: [-1, 1], brillance: [-1, 1], vibrato: [0, 1], reverb: [0, 1], echo: [0, 1] };
@@ -35,7 +35,7 @@ export function changerSon(c, son) { c.son = son; if (estSynthe(c)) c.synthe = {
 export function regler(c, nom, v) { const r = { ...c.reglages, [nom]: v }; if (!v) delete r[nom]; if (Object.keys(r).length) c.reglages = r; else delete c.reglages; }
 export const nouveauMotif = (nom, couleur, mesures = 1) => ({ id: identifiant(), nom, couleur, mesures, notes: {} });
 /** Le volume et la position d'une piste règlent ses clips audio ; les motifs ont ceux de leurs sons. Ses effets s'appliquent à tout ce qu'elle joue. */
-export const nouvellePiste = (n) => ({ id: identifiant(), nom: t('Piste {n}', { n }), muet: false, solo: false, volume: .8, pan: 0, effets: [] });
+export const nouvellePiste = (n) => ({ id: identifiant(), nom: t('Piste {n}', { n }), muet: false, solo: false, volume: 1, pan: 0, effets: [] });
 
 export function projetVide() {
   return {

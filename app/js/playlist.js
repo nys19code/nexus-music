@@ -126,10 +126,10 @@ export class Playlist {
   /* ---------- gestes ---------- */
   dedans(p) { return p.x >= 0 && p.x < this.vue.l && p.y > REGLE && p.y < this.vue.h && this.rang(p.y) < etat.projet.pistes.length; }
   place(p, pas) { return { t: Math.max(0, this.sousCaler(this.t(p.x), pas)), rang: this.rang(p.y) }; }
-  /** Au-dessus de quelle piste se trouve la souris, et où tomberait ce qu'elle tient. Nul en dehors des pistes. */
-  viser(X, Y) {
+  /** Au-dessus de quelle piste se trouve la souris, et où tomberait ce qu'elle tient. Nul en dehors des pistes. `origine` attire la souris qui passe près d'elle. */
+  viser(X, Y, origine) {
     const sous = document.elementFromPoint(X, Y); if (!sous?.closest('#toile-playlist, #pistes')) return null; const r = this.vue.toile.getBoundingClientRect(), p = { x: X - r.left, y: Y - r.top }; if (p.y <= REGLE || p.y >= this.vue.h) return null;
-    const rang = this.rang(p.y); return rang < etat.projet.pistes.length ? { rang, t: p.x < 0 ? 0 : this.place(p, this.pasFin).t } : null;
+    const rang = this.rang(p.y); if (origine != null && rang < etat.projet.pistes.length && Math.abs(p.x - this.x(origine)) < 26) return { rang, t: arrondi(origine), juste: true }; return rang < etat.projet.pistes.length ? { rang, t: p.x < 0 ? 0 : this.place(p, this.pasFin).t } : null;
   }
   /** Montre où tombera un son (avec sa durée) ou, sans durée, la piste visée par un plugin. */
   montrerFantome(f) { this.fantome = f; $$('#liste-pistes .piste').forEach((e, i) => e.classList.toggle('visee', f?.rang === i)); this.vue.invalider(); }
@@ -150,6 +150,8 @@ export class Playlist {
     if (c.pts[i - 1]?.c) delete c.pts[i - 1].c; c.pts.splice(i, 0, q); return i;
   }
   retirerPoint(c, i) { if (c.pts.length < 2) return; c.pts.splice(i, 1); cacherBulle(); valider('playlist'); }
+  /** Fait venir un moment du morceau à l'écran, s'il n'y est pas. */
+  decouvrir(t) { const x = this.x(t); if (x < 0 || x > this.vue.l - 160) this.vue.zone.scrollLeft = Math.max(0, t * this.px - this.vue.l * .3); this.vue.invalider(); }
   /** Choisit un clip et le fait venir à l'écran. */
   montrer(c) { this.choix = new Set([c]); this.ranger(); const i = etat.projet.pistes.findIndex((t) => t.id === c.piste), y = this.y(i), z = this.vue.zone; if (y < REGLE || y + this.h(i) > this.vue.h) z.scrollTop += y - Math.max(REGLE, (this.vue.h - this.h(i)) / 2); if (this.x(c.t + c.d) < 40 || this.x(c.t) > this.vue.l - 60) z.scrollLeft = Math.max(0, c.t * this.px - 40); this.vue.invalider(); }
   bord(c, p) { const a = this.x(c.t), l = c.d * this.px, m = Math.min(c.auto && p.y >= this.zoneCourbe(c).tete ? 4 : 9, l / 3); return p.x > a + l - m ? 'droite' : p.x < a + m ? 'gauche' : null; }
@@ -301,6 +303,7 @@ export class Playlist {
     }
     if (this.survol && !this.geste && !f) { const m = motifActif(); hr = this.h(this.survol.rang); motif(m, this.x(this.survol.t), this.y(this.survol.rang), longueur(m) * this.px, 0, .45); }
     if (f?.d) f.noms.forEach((nom, i) => (hr = this.h(f.rang + i), cadre)(this.x(f.t), this.y(f.rang + i), f.d * this.px, f.couleur, nom, .6, false, () => {}));
+    if (f?.repere != null) { const X = Math.round(this.x(f.repere)) + .5; x.save(); x.strokeStyle = f.juste ? C.accent : encre(.55); x.lineWidth = f.juste ? 2 : 1; x.setLineDash([4, 4]); x.beginPath(); x.moveTo(X, REGLE); x.lineTo(X, h); x.stroke(); x.restore(); } // d'où vient le son tiré d'un plugin
     if (this.prise) { // ce qui s'enregistre, au fur et à mesure
       const { piste, t0, niveaux, parTick } = this.prise, i = rangs.get(piste), X = this.x(t0), L = (this.moteur.tick() - t0) * this.px; hr = this.h(i); if (i != null && L > 1) cadre(X, this.y(i), L, '#E0524D', this.prise.nom, 1, false, (Y, H) => { x.fillStyle = trace('#E0524D'); const large = Math.max(1, this.px / parTick); niveaux.forEach((v, j) => { const a = X + j / parTick * this.px; if (a > -large && a < l) x.fillRect(a, Y + H / 2 * (1 - v), Math.max(1, large - .5), Math.max(1, H * v)); }); });
       else if (i != null) { x.fillStyle = '#E0524D'; x.fillRect(Math.round(X), this.y(i), 2, hr); }
@@ -311,7 +314,6 @@ export class Playlist {
     x.fillStyle = C.panneau; x.fillRect(0, 0, l, REGLE); x.fillStyle = encre(.045); x.fillRect(0, 0, l, BANDE);
     if (b.active) { const a = Math.max(-20, this.x(b.debut)), z = Math.min(l + 20, this.x(b.fin)); if (z > a) { x.fillStyle = C.accent; boiteRonde(x, a, 2, z - a, BANDE - 4, 4); x.fill(); x.fillStyle = C.surAccent; for (const X of [a + 4, z - 6]) x.fillRect(X, 4.500, 2, BANDE - 9); if (z - a > 90) { x.font = `600 9.500px ${police}`; x.textBaseline = 'middle'; x.textAlign = 'center'; x.fillText(tr('Boucle'), (a + z) / 2, BANDE / 2 + .5); x.textAlign = 'left'; } } }
     dessinerRegle(x, { gauche: 0, haut: BANDE, hauteur: REGLE - BANDE, l, px: this.px, sx: this.vue.sx, vitesse: vit }); x.fillStyle = encre(.1); x.fillRect(0, REGLE - 1, l, 1);
-    $('#accueil').hidden = p.clips.length > 0 || !!this.survol || !!this.prise || !!f;
   }
   suivre(tick, actif) {
     const X = this.x(tick), v = this.vue; this.tete.hidden = X < 0 || X > v.l; this.tete.classList.toggle('pale', !actif); if (!this.tete.hidden) this.tete.style.transform = `translateX(${X}px)`;

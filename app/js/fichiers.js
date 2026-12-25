@@ -11,17 +11,17 @@ const cles = () => [...new Set([...etat.projet.canaux.map((c) => c.son), ...etat
 /** Les réglages des plugins posés sur les pistes, à garder avec le projet. */
 const effets = () => Object.fromEntries(etat.projet.pistes.flatMap((p) => p.effets).filter((e) => reglagesEffets.has(e.id)).map((e) => [e.id, reglagesEffets.get(e.id)]));
 function reprendreEffets(l) { reglagesEffets.clear(); for (const [id, r] of Object.entries(l ?? {})) if (/^[\w-]{1,64}$/.test(id) && typeof r === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(r)) reglagesEffets.set(id, r); }
-let contexte, avantFermer, attente = 0, occupe = Promise.resolve();
+let contexte, avantFermer, attente = 0, ferme = false, occupe = Promise.resolve();
 
 /** `finir` termine ce qui est en cours (une prise au micro) avant de changer de projet ou de fermer. */
 export function installerFichiers(lireContexte, finir) {
   contexte = lireContexte; avantFermer = finir;
-  pont?.avantFermeture(async () => { await avantFermer(); await lireReglages(); await garder(); });
+  pont?.avantFermeture(fermer);
 }
 /** Sauvegarde automatique, un instant après chaque changement. */
 export function garderBientot() { clearTimeout(attente); attente = setTimeout(garder, 900); }
 export function garder() {
-  clearTimeout(attente); if (!pont) return Promise.resolve();
+  clearTimeout(attente); if (!pont || ferme) return Promise.resolve();
   const contenu = JSON.stringify({ projet: etat.projet, chemin: etat.chemin, modifie: etat.modifie, sons: Object.fromEntries(cles().map((c) => [c, echantillons.get(c)?.nom])), effets: effets() });
   return (occupe = occupe.then(() => pont.ecrireSession(contenu)).catch((e) => { console.error(e); avis(t('La sauvegarde automatique n’a pas pu se faire.')); }));
 }
@@ -42,6 +42,25 @@ export async function reprendreSession() {
   } catch (e) { console.error(e); avis(t('Le dernier projet n’a pas pu être rouvert.')); return false; }
 }
 
+/* ---------- fermer l'application ---------- */
+/** Propose d'enregistrer ce qui ne l'est pas. Renvoie faux pour rester. */
+async function fermer() {
+  await avantFermer(); const p = etat.projet, vide = !etat.chemin && !p.clips.length && !p.motifs.some((m) => Object.values(m.notes).some((l) => l.length));
+  if (etat.modifie && !vide) {
+    const r = await dialogue(t('Enregistrer avant de fermer ?'), t('Les derniers changements de « {nom} » ne sont pas dans un fichier. Sans enregistrer, ils seront perdus.', { nom: p.nom }), [[t('Annuler'), ''], [t('Ne pas enregistrer'), 'non'], [t('Enregistrer'), 'oui', true]]);
+    if (!r || (r === 'oui' && !(await enregistrer()))) return false; if (r === 'non') { await oublier(); return true; }
+  }
+  await lireReglages(); await garder(); return true;
+}
+/** Abandonne les changements : la prochaine ouverture retrouvera le fichier du projet tel qu'il est ou, sans fichier, un projet vide. */
+async function oublier() {
+  clearTimeout(attente); let s = { projet: projetVide(), chemin: null, modifie: false, sons: {}, effets: {} };
+  if (etat.chemin) try {
+    const { encours } = await pont.accueil.lire(), lu = await pont.lireProjet(encours.projet), { sons = {}, reglages = {}, ...projet } = JSON.parse(lu.contenu); for (const [cle, x] of Object.entries(sons)) if (/^fichier:[0-9a-f]{40}$/.test(cle)) await pont.ecrireSon(cle.slice(8), Uint8Array.fromBase64(x.donnees));
+    s = { projet: { ...projet, nom: lu.nom }, chemin: lu.chemin, modifie: false, sons: Object.fromEntries(Object.entries(sons).map(([cle, x]) => [cle, x.nom])), effets: reglages };
+  } catch (e) { console.info(e); } // fichier déplacé ou effacé : rien à retrouver
+  await occupe; occupe = pont.ecrireSession(JSON.stringify(s)); await occupe; ferme = true;
+}
 /** Demande quoi faire du projet en cours avant de le remplacer. Renvoie faux pour annuler. */
 async function quitter() {
   await avantFermer(); if (!etat.modifie) return true;

@@ -24,14 +24,14 @@ export function tenir(e, { nom, couleur, commencer, viser, finir, annuler, defil
 
 /* ---------- où tombe un son ---------- */
 let attente = 0;
-/** Sur une ligne du channel rack il la remplace, à côté il s'ajoute, sur une piste il s'y pose. Montre l'endroit. `sons` : { noms, couleur, duree } pour la playlist, nul si on ne peut pas l'y poser. */
+/** Sur une ligne du channel rack il la remplace, à côté il s'ajoute, sur une piste il s'y pose. Montre l'endroit. `sons` : { noms, couleur, duree } pour la playlist, nul si on ne peut pas l'y poser ; `origine` : l'endroit d'où il vient, qui l'attire. */
 export function viserSon(x, y, sons) {
   const sous = document.elementFromPoint(x, y), bouton = sous?.closest('#pied [data-onglet=rack]'), ligne = sous?.closest('#rack .rangee'); $$('#rack .cible').forEach((r) => r.classList.remove('cible')); playlist.montrerFantome(null);
   if (bouton && !ouvert('rack')) attente ||= setTimeout(() => ouvrir('rack'), 350); else { clearTimeout(attente); attente = 0; }
   if (ligne) { const canal = etat.projet.canaux.find((c) => c.id === ligne.dataset.canal); ligne.classList.add('cible'); return { genre: 'canal', canal, texte: t('Remplacer « {nom} »', { nom: canal.nom }) }; }
   if (bouton || sous?.closest('#panneau-rack')) { $('#rack .ajout')?.classList.add('cible'); return { genre: 'ajout', texte: t('Ajouter au channel rack') }; }
-  const p = sons && playlist.viser(x, y); if (!p) return null;
-  playlist.montrerFantome({ ...p, noms: sons.noms, couleur: sons.couleur, d: sons.duree }); return { genre: 'piste', ...p, texte: t('Poser sur « {nom} »', { nom: etat.projet.pistes[p.rang].nom }) };
+  const p = sons && playlist.viser(x, y, sons.origine); if (!p) { if (sons?.origine != null) playlist.montrerFantome({ repere: sons.origine }); return null; }
+  playlist.montrerFantome({ ...p, noms: sons.noms, couleur: sons.couleur, d: sons.duree, repere: sons.origine }); return { genre: 'piste', ...p, texte: t(p.juste ? 'À sa place d’origine sur « {nom} »' : 'Poser sur « {nom} »', { nom: etat.projet.pistes[p.rang].nom }) };
 }
 export function demarquer() { clearTimeout(attente); attente = 0; $$('#rack .cible').forEach((r) => r.classList.remove('cible')); playlist.montrerFantome(null); }
 /** Ouvre le channel rack à côté du panneau d'où part le son, sauf s'il prendrait sa place. */

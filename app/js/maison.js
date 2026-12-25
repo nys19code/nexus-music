@@ -2,12 +2,13 @@
 import { etat, identifiant, nommer } from './modele.js';
 import { $, $$, avis, creer, dialogue, fermerMenu, icone, menu, renommer, souris } from './ui.js';
 import { tenir } from './glisser.js';
+import { TEINTES } from './theme.js';
 import * as fichiers from './fichiers.js';
 import { ouvrirParametres } from './parametres.js';
 import { langueActive, t } from './langue.js';
 
 const { pont } = window, boite = $('#maison'), HAUTEUR = 60; // hauteur d'un titre d'album
-let donnees = { projets: [], dossiers: [], albums: [], encours: null }, lieu = { genre: 'accueil' }, cherche = '', actions, reprise = Promise.resolve(), occupe = false, minuterie = 0;
+let donnees = { projets: [], dossiers: [], albums: [], tags: [], encours: null }, lieu = { genre: 'accueil' }, cherche = '', passage = [], actions, reprise = Promise.resolve(), occupe = false, minuterie = 0;
 export const visible = () => !boite.hidden && !boite.classList.contains('part');
 
 /* ---------- les données ---------- */
@@ -16,7 +17,7 @@ const contenu = (x) => (x.projets ? x.projets.map(projet).filter(Boolean) : parR
 const simple = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), nombreDe = (n) => t(n > 1 ? '{n} projets' : '{n} projet', { n });
 async function relire() { donnees = await pont.accueil.lire(); if (lieu.id && !donnees[`${lieu.genre}s`].some((x) => x.id === lieu.id)) lieu = { genre: 'accueil' }; dessiner(); }
 /** Garde le rangement et le montre. */
-async function garder() { dessiner(); await pont.accueil.ranger({ projets: donnees.projets.map(({ id, dossier, image }) => ({ id, dossier, image })), dossiers: donnees.dossiers, albums: donnees.albums }); }
+async function garder() { dessiner(); await pont.accueil.ranger({ projets: donnees.projets.map(({ id, dossier, image, tags }) => ({ id, dossier, image, tags })), dossiers: donnees.dossiers, albums: donnees.albums, tags: donnees.tags }); }
 const essayer = (faire, dire) => async (...a) => { try { return await faire(...a); } catch (e) { console.info(e); avis(t(dire)); await relire(); return null; } };
 const chrono = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.round(s % 3600 / 60)).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
 function jour(ms) {
@@ -96,7 +97,7 @@ const lignesImage = (x) => [{ nom: t(x.image ? 'Changer l’image…' : 'Ajouter
 const nomDe = (id) => $$(`[data-${lieu.genre === 'album' ? 'titre' : 'projet'}="${id}"] .intitule`, $('#contenu-maison')).at(-1);
 function menuProjet(ancre, p) {
   const album = lieu.genre === 'album' && donnees.albums.find((a) => a.id === lieu.id);
-  menu(ancre, [{ nom: t('Ouvrir'), inactif: p.absent, faire: () => ouvrirProjet(p) }, { nom: t('Renommer'), inactif: p.absent, faire: () => renommer(nomDe(p.id), p.nom, (n) => renommerProjet(p, n)) }, ...lignesImage(p), '-',
+  menu(ancre, [{ nom: t('Ouvrir'), inactif: p.absent, faire: () => ouvrirProjet(p) }, { nom: t('Renommer'), inactif: p.absent, faire: () => renommer(nomDe(p.id), p.nom, (n) => renommerProjet(p, n)) }, ...lignesImage(p), { nom: t('Ajouter un tag…'), faire: () => menuTags(ancre, p) }, '-',
     { nom: t('Ranger dans un dossier…'), faire: () => menu(ancre, [p.dossier && { nom: t('Sortir du dossier'), faire: () => ranger(p, null) }, ...parNom(donnees.dossiers).map((d) => ({ nom: d.nom, coche: d.id === p.dossier, faire: () => ranger(p, d.id) })), donnees.dossiers.length ? '-' : null, { nom: t('Nouveau dossier…'), faire: () => nouveauGroupe('dossier', p) }]) },
     { nom: t('Ajouter à un album…'), faire: () => menu(ancre, [...parNom(donnees.albums).map((a) => ({ nom: a.nom, coche: a.projets.includes(p.id), faire: () => ajouterA(p, a) })), donnees.albums.length ? '-' : null, { nom: t('Nouvel album…'), faire: () => nouveauGroupe('album', p) }]) },
     album && { nom: t('Retirer de l’album'), faire: async () => { album.projets = album.projets.filter((id) => id !== p.id); await garder(); } }, '-',
@@ -106,6 +107,28 @@ function menuGroupe(ancre, x, genre) {
   const album = genre === 'album', cible = () => (lieu.genre === genre && lieu.id === x.id ? $('.tete-groupe .intitule', boite) : $(`#contenu-maison [data-${genre}="${x.id}"] .intitule`) ?? $(`#nav-maison [data-${genre}="${x.id}"] .intitule`));
   menu(ancre, [{ nom: t('Ouvrir'), faire: () => aller(genre, x.id) }, { nom: t('Renommer'), faire: () => renommer(cible(), x.nom, async (n) => { x.nom = n; await garder(); }) }, ...lignesImage(x), { nom: t('Choisir les projets…'), faire: () => choisirProjets(x, genre) }, '-',
     { nom: t(album ? 'Supprimer l’album…' : 'Supprimer le dossier…'), danger: true, faire: async () => { if (await dialogue(t('Supprimer « {nom} » ?', { nom: x.nom }), t('Tes projets ne sont pas effacés.'), [[t('Annuler'), ''], [t('Supprimer'), 'oui', true]]) !== 'oui') return; donnees[`${genre}s`] = donnees[`${genre}s`].filter((y) => y !== x); if (!album) for (const p of donnees.projets) if (p.dossier === x.id) p.dossier = null; if (lieu.id === x.id) lieu = { genre: 'accueil' }; await garder(); } }]);
+}
+
+/* ---------- tags ---------- */
+const tagsDe = (p) => parNom(p.tags.map((id) => donnees.tags.find((x) => x.id === id)).filter(Boolean));
+/** Les tags d'un projet, à droite de son nom. Dans une tuile, à partir du deuxième, il ne reste que leur couleur. */
+const pastilles = (p, court) => creer('span', { class: 'tags' }, ...tagsDe(p).map((x, i) => creer('span', { class: `tag${court && i ? ' point' : ''}`, style: `--c:${x.couleur}`, 'data-aide': court ? x.nom : null, 'aria-label': t('Tag : {nom}', { nom: x.nom }) }, x.nom)));
+/** Nom et couleur d'un tag. Renvoie `supprimer` si on l'efface, nul si on annule. */
+function formulaireTag(tag) {
+  return new Promise((ok) => {
+    let couleur = tag?.couleur ?? TEINTES.find((c) => !donnees.tags.some((x) => x.couleur === c)) ?? TEINTES[0], rendu = null; const champ = creer('input', { class: 'champ', maxlength: 24, placeholder: t('Nom du tag'), 'aria-label': t('Nom du tag'), autofocus: true }), apercu = creer('span', { class: 'tag' }), teintes = creer('div', { class: 'teintes', role: 'radiogroup', 'aria-label': t('Couleur') }), bouton = creer('button', { class: 'principal' }, t(tag ? 'OK' : 'Créer')); champ.value = tag?.nom ?? '';
+    const dire = () => { apercu.textContent = champ.value.trim() || t('Nom du tag'); apercu.style.setProperty('--c', couleur); bouton.disabled = !champ.value.trim(); }, choisir = (c) => { couleur = c; peindre(); }, peindre = () => { const libre = !TEINTES.includes(couleur), autre = creer('input', { type: 'color', value: couleur, 'aria-label': t('Choisir une autre couleur'), oninput: () => { couleur = autre.value.toUpperCase(); dire(); }, onchange: peindre }); teintes.replaceChildren(...TEINTES.map((c, i) => creer('button', { type: 'button', class: 'teinte', role: 'radio', 'aria-checked': c === couleur, 'aria-label': t('Couleur {n}', { n: i + 1 }), style: `--c:${c}`, onclick: () => choisir(c) })), creer('label', { class: `teinte libre${libre ? ' prise' : ''}`, 'data-aide': 'Choisir une autre couleur', style: libre ? `--c:${couleur}` : null }, autre)); dire(); };
+    const d = creer('dialog', { class: 'dialogue nouveau nouveau-tag', 'aria-labelledby': 'titre-tag' }, creer('form', { onsubmit: (e) => { e.preventDefault(); if (!champ.value.trim()) return; rendu = { nom: champ.value.trim(), couleur }; d.close(); } }, creer('h2', { id: 'titre-tag' }, t(tag ? 'Modifier le tag' : 'Nouveau tag')), creer('div', { class: 'saisie-tag' }, champ, apercu), teintes, creer('div', { class: 'boutons' }, tag ? creer('button', { type: 'button', class: 'petit danger', onclick: () => { rendu = { supprimer: true }; d.close(); } }, t('Supprimer')) : null, creer('button', { type: 'button', class: 'petit', onclick: () => d.close() }, t('Annuler')), bouton)));
+    champ.addEventListener('input', dire); peindre(); d.addEventListener('close', () => { d.remove(); ok(rendu); }); document.body.append(d); d.showModal(); champ.select();
+  });
+}
+async function nouveauTag(p) {
+  const r = await formulaireTag(); if (!r) return; let x = donnees.tags.find((y) => simple(y.nom) === simple(r.nom)); if (x) x.couleur = r.couleur; else donnees.tags.push(x = { id: identifiant(), ...r }); if (!p.tags.includes(x.id)) p.tags.push(x.id); await garder();
+}
+async function modifierTag(x) { const r = await formulaireTag(x); if (!r) return; if (r.supprimer) { donnees.tags = donnees.tags.filter((y) => y !== x); for (const p of donnees.projets) p.tags = p.tags.filter((id) => id !== x.id); } else Object.assign(x, r); await garder(); }
+function menuTags(ancre, p) {
+  const tous = parNom(donnees.tags), basculer = async (x) => { p.tags = p.tags.includes(x.id) ? p.tags.filter((id) => id !== x.id) : [...p.tags, x.id]; await garder(); };
+  menu(ancre, [...tous.map((x) => ({ nom: x.nom, couleur: x.couleur, coche: p.tags.includes(x.id), faire: () => basculer(x) })), tous.length ? '-' : null, { nom: t('Nouveau tag…'), faire: () => nouveauTag(p) }, tous.length && { nom: t('Modifier un tag…'), faire: () => menu(ancre, tous.map((x) => ({ nom: x.nom, couleur: x.couleur, faire: () => modifierTag(x) }))) }]);
 }
 
 /* ---------- glisser ---------- */
@@ -125,11 +148,15 @@ function prendre(e, p) {
 }
 
 /* ---------- dessiner ---------- */
-function aller(genre, id) { lieu = { genre, id }; cherche = ''; $('#cherche-projets').value = ''; dessiner(); $('#contenu-maison').scrollTop = 0; }
+function aller(genre, id) { if (lieu.genre !== genre || lieu.id !== id) passage.push(lieu); if (genre === 'accueil') passage = []; lieu = { genre, id }; cherche = ''; $('#cherche-projets').value = ''; dessiner(); $('#contenu-maison').scrollTop = 0; }
+/** Revient à la page d'avant ; sans page d'avant, à l'accueil. Une page supprimée entre-temps est sautée. */
+function revenir() {
+  if (cherche) { cherche = ''; $('#cherche-projets').value = ''; return dessiner(); } if (lieu.genre === 'accueil') return; let l; do l = passage.pop() ?? { genre: 'accueil' }; while (l.id && !donnees[`${l.genre}s`].some((x) => x.id === l.id)); lieu = l; dessiner(); $('#contenu-maison').scrollTop = 0;
+}
 const options = (nom, faire) => creer('button', { class: 'rond options', 'aria-label': t('Options de « {nom} »', { nom }), 'aria-haspopup': 'menu', html: icone('plus-options'), onclick: (e) => { e.stopPropagation(); faire(e.currentTarget); } });
 function tuileProjet(p) {
   return creer('div', { class: `tuile${p.absent ? ' absent' : ''}`, 'data-projet': p.id, onpointerdown: (e) => prendre(e, p), onclick: (e) => { if (!e.target.closest('.options, input')) ouvrirProjet(p); }, oncontextmenu: (e) => { e.preventDefault(); menuProjet(souris(e), p); } },
-    creer('button', { class: 'face', 'aria-label': t('Ouvrir « {nom} »', { nom: p.nom }) }, pochette(p)), options(p.nom, (b) => menuProjet(b, p)), creer('b', { class: 'intitule' }, p.nom), creer('small', {}, p.absent ? t('Fichier introuvable') : details(p, jour(recent(p)))));
+    creer('button', { class: 'face', 'aria-label': t('Ouvrir « {nom} »', { nom: p.nom }) }, pochette(p)), options(p.nom, (b) => menuProjet(b, p)), creer('div', { class: 'nom-tags' }, creer('b', { class: 'intitule' }, p.nom), pastilles(p, true)), creer('small', {}, p.absent ? t('Fichier introuvable') : details(p, jour(recent(p)))));
 }
 function tuileGroupe(x, genre) {
   const n = contenu(x).length; return creer('div', { class: `tuile ${genre}`, [`data-${genre}`]: x.id, 'data-depot': `${genre}:${x.id}`, onclick: (e) => { if (!e.target.closest('.options, input')) aller(genre, x.id); }, oncontextmenu: (e) => { e.preventDefault(); menuGroupe(souris(e), x, genre); } },
@@ -139,7 +166,7 @@ const tuileNeuve = (genre, nom) => creer('div', { class: `tuile neuve ${genre}`,
 const section = (titre, ...l) => creer('section', {}, creer('header', {}, creer('h2', {}, titre)), ...l), PROJETS_MAX = 12, grille = (l, classe = '') => creer('div', { class: `grille-maison ${classe}` }, ...l), vide = (texte, ...b) => creer('div', { class: 'rien' }, creer('p', {}, texte), ...b);
 function hero() {
   const e = donnees.encours; if (!e || e.vide) return null; const p = e.projet && projet(e.projet), x = { nom: p?.nom ?? e.nom, image: p?.image, resume: e.resume };
-  return creer('section', { class: 'hero', style: teintes(e.resume), 'aria-label': t('Reprendre') }, creer('div', { class: 'fond-hero', 'aria-hidden': true, html: `<svg viewBox="-120 0 340 100" preserveAspectRatio="none">${e.resume.clips.length ? arrangement(e.resume, 330, 84) : ''}</svg>` }), pochette(x), creer('div', { class: 'texte-hero' }, creer('small', {}, t('Reprendre')), creer('h2', {}, x.nom), creer('p', {}, details(x, !p ? t('pas encore dans un fichier') : e.modifie ? t('modifié, pas encore enregistré') : jour(recent(p)))),
+  return creer('section', { class: 'hero', style: teintes(e.resume), 'aria-label': t('Reprendre') }, creer('div', { class: 'fond-hero', 'aria-hidden': true, html: `<svg viewBox="-120 0 340 100" preserveAspectRatio="none">${e.resume.clips.length ? arrangement(e.resume, 330, 84) : ''}</svg>` }), pochette(x), creer('div', { class: 'texte-hero' }, creer('small', {}, t('Reprendre')), creer('div', { class: 'nom-tags' }, creer('h2', {}, x.nom), p ? pastilles(p) : null), creer('p', {}, details(x, !p ? t('pas encore dans un fichier') : e.modifie ? t('modifié, pas encore enregistré') : jour(recent(p)))),
     creer('div', {}, creer('button', { class: 'principal', id: 'continuer', onclick: continuer }, t('Continuer')), p ? null : creer('button', { class: 'petit', id: 'garder-projet', onclick: () => nouveauProjet(true) }, t('Enregistrer…')))));
 }
 function vueGroupe(x, genre) {
@@ -147,29 +174,30 @@ function vueGroupe(x, genre) {
   const tete = creer('header', { class: `tete-groupe ${genre}` }, creer('button', { class: 'face', 'aria-label': t('Changer l’image'), 'data-aide': 'Changer l’image', onclick: async () => mettreImage(x, await choisirImage()) }, pochette(x, genre)), creer('div', {}, creer('small', {}, t(album ? 'Album' : 'Dossier')), creer('h1', { class: 'intitule', 'data-aide': 'Double-clic : renommer', ondblclick: (e) => renommer(e.currentTarget, x.nom, async (n) => { x.nom = n; await garder(); }) }, x.nom), creer('p', {}, [nombreDe(l.length), total ? chrono(total) : null].filter(Boolean).join(' · ')), creer('div', {}, donnees.projets.length ? ajouter : null, options(x.nom, (b) => menuGroupe(b, x, genre)))));
   if (!l.length) return [tete, vide(t(album ? 'Glisse des projets sur cet album dans la colonne de gauche. Ils restent aussi dans leur dossier.' : 'Glisse des projets sur ce dossier pour les ranger ici.'))]; if (!album) return [tete, grille(l.map(tuileProjet))];
   return [tete, creer('ol', { class: 'titres', 'aria-label': t('Titres de l’album') }, ...l.map((p, i) => creer('li', { 'data-titre': p.id, tabindex: 0, class: p.absent ? 'absent' : null, onpointerdown: (e) => prendre(e, p), onclick: (e) => { if (!e.target.closest('.options, input')) ouvrirProjet(p); }, oncontextmenu: (e) => { e.preventDefault(); menuProjet(souris(e), p); }, onkeydown: (e) => { const s = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (e.target !== e.currentTarget) return; if (e.key === 'Enter') ouvrirProjet(p); if (s && e.altKey && l[i + s]) { e.preventDefault(); const a = x.projets.indexOf(p.id), b = x.projets.indexOf(l[i + s].id); [x.projets[a], x.projets[b]] = [x.projets[b], x.projets[a]]; garder(); $$('.titres li', boite)[i + s].focus(); } } },
-    creer('span', { class: 'numero' }, `${i + 1}`), pochette(p), creer('b', { class: 'intitule' }, p.nom), creer('small', {}, p.absent ? t('Fichier introuvable') : p.resume ? t('{n} BPM', { n: Math.round(p.resume.tempo) }) : ''), creer('small', { class: 'temps' }, p.resume?.duree ? chrono(p.resume.duree) : '–'), options(p.nom, (b) => menuProjet(b, p)))))];
+    creer('span', { class: 'numero' }, `${i + 1}`), pochette(p), creer('div', { class: 'nom-tags' }, creer('b', { class: 'intitule' }, p.nom), pastilles(p)), creer('small', {}, p.absent ? t('Fichier introuvable') : p.resume ? t('{n} BPM', { n: Math.round(p.resume.tempo) }) : ''), creer('small', { class: 'temps' }, p.resume?.duree ? chrono(p.resume.duree) : '–'), options(p.nom, (b) => menuProjet(b, p)))))];
 }
 function dessiner() {
   const ligne = (genre, x, nom, vignette, n, depot) => creer('div', { class: 'ligne-nav', [`data-${genre}`]: x?.id ?? '', 'data-depot': depot, 'aria-current': !cherche && lieu.genre === genre && lieu.id === x?.id, onclick: (e) => { if (!e.target.closest('input')) aller(genre, x?.id); }, oncontextmenu: x ? (e) => { e.preventDefault(); menuGroupe(souris(e), x, genre); } : null }, creer('button', { 'aria-label': nom }, vignette), creer('span', { class: 'intitule' }, nom), n == null ? null : creer('small', {}, `${n}`)), glyphe = (n) => creer('span', { html: icone(n) });
   const tete = (genre, titre, nom) => creer('div', { class: 'tete-nav', 'data-depot': `neuf:${genre}` }, creer('h3', {}, titre), creer('button', { class: 'rond', id: `ajouter-${genre}`, 'aria-label': nom, 'data-aide': nom, html: icone('plus'), onclick: () => nouveauGroupe(genre) }));
   $('#nav-maison').replaceChildren(ligne('accueil', null, t('Accueil'), glyphe('maison'), null, 'racine:'), ligne('tous', null, t('Tous les projets'), glyphe('grille'), donnees.projets.length), tete('dossier', t('Dossiers'), t('Nouveau dossier')), ...parNom(donnees.dossiers).map((d) => ligne('dossier', d, d.nom, d.image ? pochette(d, 'dossier') : glyphe('dossier'), contenu(d).length, `dossier:${d.id}`)), tete('album', t('Albums'), t('Nouvel album')), ...parNom(donnees.albums).map((a) => ligne('album', a, a.nom, pochette(a, 'album'), contenu(a).length, `album:${a.id}`)));
   const c = $('#contenu-maison'), y = c.scrollTop, x = lieu.id && donnees[`${lieu.genre}s`].find((q) => q.id === lieu.id); let l; const titre = (n) => creer('h1', {}, n);
-  if (cherche) { const m = simple(cherche).split(/\s+/).filter(Boolean), trouve = (q) => m.every((w) => simple(q.nom).includes(w)), p = parRecent(donnees.projets).filter(trouve), g = [...donnees.dossiers.filter(trouve).map((d) => tuileGroupe(d, 'dossier')), ...donnees.albums.filter(trouve).map((a) => tuileGroupe(a, 'album'))]; l = [titre(t('Recherche')), g.length ? grille(g, 'groupes') : null, p.length ? grille(p.map(tuileProjet)) : g.length ? null : vide(t('Aucun projet de ce nom.'))]; }
+  if (cherche) { const m = simple(cherche).split(/\s+/).filter(Boolean), trouve = (q) => { const s = simple([q.nom, ...(q.tags ? tagsDe(q).map((x) => x.nom) : [])].join(' ')); return m.every((w) => s.includes(w)); }, p = parRecent(donnees.projets).filter(trouve), g = [...donnees.dossiers.filter(trouve).map((d) => tuileGroupe(d, 'dossier')), ...donnees.albums.filter(trouve).map((a) => tuileGroupe(a, 'album'))]; l = [titre(t('Recherche')), g.length ? grille(g, 'groupes') : null, p.length ? grille(p.map(tuileProjet)) : g.length ? null : vide(t('Aucun projet de ce nom.'))]; }
   else if (x) l = vueGroupe(x, lieu.genre);
   else if (lieu.genre === 'tous') l = [titre(t('Tous les projets')), donnees.projets.length ? grille(parRecent(donnees.projets).map(tuileProjet)) : vide(t('Tes projets enregistrés apparaîtront ici.'))];
   else {
     const libres = parRecent(donnees.projets.filter((p) => !p.dossier)); l = [titre(t('Accueil')), hero(), donnees.projets.length || donnees.dossiers.length || donnees.albums.length ? section(t('Projets'), libres.length > PROJETS_MAX ? creer('button', { class: 'voir-tout', onclick: () => aller('tous') }, t('Tout voir')) : null, libres.length ? grille(libres.slice(0, PROJETS_MAX).map(tuileProjet)) : vide(t('Tous tes projets sont rangés dans des dossiers.'))) : section(t('Projets'), vide(t('Tes projets enregistrés apparaîtront ici.'), creer('button', { class: 'principal', onclick: () => nouveauProjet() }, t('Nouveau projet')), creer('button', { class: 'petit', id: 'exemple-maison', onclick: () => entrer(actions.exemple) }, t('Écouter un exemple')))),
       section(t('Dossiers'), grille([...parNom(donnees.dossiers).map((d) => tuileGroupe(d, 'dossier')), tuileNeuve('dossier', t('Nouveau dossier'))], 'groupes')), section(t('Albums'), grille([...parNom(donnees.albums).map((a) => tuileGroupe(a, 'album')), tuileNeuve('album', t('Nouvel album'))], 'groupes'))];
   }
-  c.replaceChildren(...l.filter(Boolean)); c.scrollTop = y; const sujet = lieu.genre === 'accueil' ? donnees.encours?.resume : x ? contenu(x)[0]?.resume : null; boite.style.cssText = teintes(sujet);
+  $('#retour-maison').hidden = !cherche && lieu.genre === 'accueil'; c.replaceChildren(...l.filter(Boolean)); c.scrollTop = y; const sujet = lieu.genre === 'accueil' ? donnees.encours?.resume : x ? contenu(x)[0]?.resume : null; boite.style.cssText = teintes(sujet);
 }
 
 /* ---------- installation ---------- */
 /** `a` : quitter (arrêter ce qui joue), entrer (l'application revient), exemple. */
 export function installerMaison(a) {
   actions = a; $('#nouveau-projet').addEventListener('click', () => nouveauProjet()); $('#importer-projet').addEventListener('click', () => entrer(fichiers.ouvrir)); $('#reglages-maison').addEventListener('click', ouvrirParametres); $('#vers-accueil').addEventListener('click', ouvrir);
+  $('#retour-maison').addEventListener('click', revenir); addEventListener('mouseup', (e) => { if (e.button === 3 && visible() && !$('dialog[open]')) { e.preventDefault(); revenir(); } }); // le bouton « précédent » de la souris aussi
   $('#cherche-projets').addEventListener('input', (e) => { cherche = e.target.value.trim(); dessiner(); });
-  addEventListener('keydown', (e) => { if (e.key !== 'Escape' || e.defaultPrevented || !visible() || $('dialog[open], .menu') || e.target.closest?.('.renommer')) return; if (cherche) { cherche = ''; $('#cherche-projets').value = ''; dessiner(); } else if (donnees.encours) continuer(); });
+  addEventListener('keydown', (e) => { if (e.altKey && e.key === 'ArrowLeft' && visible() && !$('dialog[open], .menu') && !e.target.closest?.('input')) { e.preventDefault(); return revenir(); } if (e.key !== 'Escape' || e.defaultPrevented || !visible() || $('dialog[open], .menu') || e.target.closest?.('.renommer')) return; if (cherche) { cherche = ''; $('#cherche-projets').value = ''; dessiner(); } else if (donnees.encours) continuer(); });
   // depuis l'Explorateur : un projet entre dans la liste, une image habille ce qu'elle touche
   const vise = (e) => e.target.closest?.('[data-projet], [data-titre], [data-dossier], [data-album]'), quoi = (b) => { const d = b?.dataset ?? {}, id = d.projet ?? d.titre; return id ? projet(id) : d.dossier ? donnees.dossiers.find((x) => x.id === d.dossier) : d.album ? donnees.albums.find((x) => x.id === d.album) : null; };
   for (const n of ['dragenter', 'dragleave', 'dragover', 'drop']) addEventListener(n, async (e) => {
