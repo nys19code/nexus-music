@@ -4,11 +4,11 @@ Un studio de musique : la façon de travailler de FL Studio (des motifs qu'on as
 
 ## Installer
 
-**[Télécharger pour Windows](installateurs/Installer%20Nexus%20Music.exe?raw=true)** (Windows 10 ou 11, 64 bits), puis ouvrir le fichier. Pas besoin d'être administrateur. Windows peut afficher « Windows a protégé votre ordinateur », parce que l'application n'a pas de certificat payant : « Informations complémentaires », puis « Exécuter quand même ».
+**[Télécharger pour Windows](https://github.com/nys19code/nexus-music/releases/latest/download/Installer-Nexus-Music-Windows.exe)** (Windows 10 ou 11, 64 bits), puis ouvrir le fichier. Pas besoin d'être administrateur. Windows peut afficher « Windows a protégé votre ordinateur », parce que l'application n'a pas de certificat payant : « Informations complémentaires », puis « Exécuter quand même ».
 
-Tout est là dès le départ : les sons et les 126 instruments de Nexus Music, et les effets Diapason (justesse de la voix), VOX FX et MASTER. Pour mettre à jour, il suffit de relancer un installateur plus récent : projets, sons et réglages sont gardés.
+Tout est là dès le départ : les sons et les 126 instruments de Nexus Music, et, sous Windows, les effets Diapason (justesse de la voix), VOX FX et MASTER. Pour mettre à jour, il suffit de relancer un installateur plus récent : projets, sons et réglages sont gardés.
 
-Pour Mac, le code est prêt mais l’installateur n’est pas encore fabriqué. Cette première version n’aura pas les plugins, qui n’existent que pour Windows, et exportera en M4A au lieu du MP3.
+**[Télécharger pour Mac](https://github.com/nys19code/nexus-music/releases/latest/download/Installer-Nexus-Music-Mac.dmg)** (puces Apple et Intel), ouvrir le fichier, puis glisser Nexus Music dans Applications. Si le Mac bloque la première ouverture, pour la même raison : Réglages Système > Confidentialité et sécurité > « Ouvrir quand même ». Sur Mac, il n’y a pas encore de plugins (ils n’existent que pour Windows) et l’export se fait en WAV ou en M4A.
 
 https://github.com/user-attachments/assets/87271a84-854b-4316-911a-cae16d976a90
 

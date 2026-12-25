@@ -40,4 +40,6 @@ jobs:
           git lfs pull --include "installateurs/Installer Nexus Music.exe"
           cp "installateurs/Installer Nexus Music.exe" Installer-Nexus-Music-Windows.exe
           cp "installateurs/Installer Nexus Music (Mac).dmg" Installer-Nexus-Music-Mac.dmg
+          # la même version, refaite : ses fichiers sont remplacés
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then gh release upload "$GITHUB_REF_NAME" --clobber Installer-Nexus-Music-Windows.exe Installer-Nexus-Music-Mac.dmg; exit; fi
           gh release create "$GITHUB_REF_NAME" --title "Nexus Music ${GITHUB_REF_NAME#v}" --notes-file outils/mac/notes.md Installer-Nexus-Music-Windows.exe Installer-Nexus-Music-Mac.dmg

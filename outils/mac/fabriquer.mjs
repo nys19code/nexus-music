@@ -34,6 +34,7 @@ async function essayer(programme) {
 await essayer(exe); console.log(`Application Mac ${version} : ouverte, vérifiée et bien fermée (${puces}).`);
 
 // L'image disque : on glisse l'application dans Applications.
+const toutFermer = () => execFileSync('/usr/bin/osascript', ['-e', 'tell application "Finder" to close every window'], { timeout: 20000 }), detacher = async () => { for (let i = 0; ; i++) try { return lancer('/usr/bin/hdiutil', 'detach', '-quiet', volume); } catch (e) { if (i > 8) throw e; await attendre(1500); } };
 const scene = path.join(atelier, 'scene'), brute = path.join(atelier, 'brute.dmg'), volume = '/Volumes/Nexus Music'; fs.mkdirSync(path.join(scene, '.background'), { recursive: true }); lancer('/usr/bin/ditto', app, path.join(scene, 'Nexus Music.app')); fs.symlinkSync('/Applications', path.join(scene, 'Applications'));
 lancer('/usr/bin/tiffutil', '-cathidpicheck', path.join(ici, 'fond.png'), path.join(ici, 'fond@2x.png'), '-out', path.join(scene, '.background', 'fond.tiff'));
 lancer('/usr/bin/hdiutil', 'create', '-quiet', '-volname', 'Nexus Music', '-srcfolder', scene, '-fs', 'HFS+', '-format', 'UDRW', '-ov', brute); lancer('/usr/bin/hdiutil', 'attach', '-quiet', '-noautoopen', '-mountpoint', volume, brute);
@@ -52,18 +53,22 @@ try {
     set background picture of o to file ".background:fond.tiff"
     set position of item "Nexus Music.app" of container window to {180, 150}
     set position of item "Applications" of container window to {480, 150}
-    update without registering applications
-    delay 2
+    close
+    open
+    delay 1
+    set the bounds of container window to {200, 120, 850, 566}
+    delay 1
+    set the bounds of container window to {200, 120, 860, 576}
+    delay 3
   end tell
-end tell`], { timeout: 60000, stdio: 'inherit' });
-  if (process.env.CAPTURES) lancer('/usr/sbin/screencapture', '-x', path.join(process.env.CAPTURES, 'installateur.png'));
-  execFileSync('/usr/bin/osascript', ['-e', 'tell application "Finder" to close every window'], { timeout: 20000 });
+end tell`], { timeout: 60000, stdio: 'inherit' }); // refermer puis rouvrir : sans cela, le Finder n'applique ni le fond ni la taille des icônes
+  toutFermer();
 } catch (e) { console.info(`La fenêtre de l'installateur reste simple : ${e.message}`); }
-lancer('/bin/sync'); for (let i = 0; ; i++) try { lancer('/usr/bin/hdiutil', 'detach', '-quiet', volume); break; } catch (e) { if (i > 8) throw e; await attendre(1500); }
+if (!fs.existsSync(path.join(volume, '.DS_Store'))) console.info('Le Finder n’a pas gardé l’apparence de la fenêtre.'); lancer('/bin/sync'); await detacher();
 fs.mkdirSync(path.dirname(sortie), { recursive: true }); lancer('/usr/bin/hdiutil', 'convert', '-quiet', brute, '-format', 'ULMO', '-ov', '-o', sortie); lancer('/usr/bin/hdiutil', 'verify', '-quiet', sortie);
 
 // Dernier contrôle : l'application telle qu'elle sort de l'installateur.
-const lu = path.join(atelier, 'lu'), installee = path.join(atelier, 'Applications', 'Nexus Music.app'); lancer('/usr/bin/hdiutil', 'attach', '-quiet', '-readonly', '-noautoopen', '-mountpoint', lu, sortie);
-try { lancer('/usr/bin/ditto', path.join(lu, 'Nexus Music.app'), installee); } finally { lancer('/usr/bin/hdiutil', 'detach', '-quiet', lu); }
+const installee = path.join(atelier, 'Applications', 'Nexus Music.app'); lancer('/usr/bin/hdiutil', 'attach', '-quiet', '-readonly', '-noautoopen', '-mountpoint', volume, sortie);
+try { if (process.env.CAPTURES) { try { lancer('/usr/bin/open', volume); await attendre(4000); lancer('/usr/sbin/screencapture', '-x', path.join(process.env.CAPTURES, 'installateur.png')); toutFermer(); } catch (e) { console.info(`Pas de photo de l'installateur : ${e.message}`); } } lancer('/usr/bin/ditto', path.join(volume, 'Nexus Music.app'), installee); } finally { await detacher(); }
 lancer('/usr/bin/codesign', '--verify', '--deep', '--strict', installee); await essayer(path.join(installee, 'Contents', 'MacOS', 'Nexus Music'));
 console.log(`${sortie} : ${Math.round(fs.statSync(sortie).size / 1048576)} Mo, installé et rouvert avec succès.`); fs.rmSync(atelier, { recursive: true, force: true });
