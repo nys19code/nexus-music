@@ -8,9 +8,11 @@ Un studio de musique : la façon de travailler de FL Studio (des motifs qu'on as
 
 Tout est là dès le départ : les sons et les 126 instruments de Nexus Music, et les effets Diapason (justesse de la voix), VOX FX et MASTER. Pour mettre à jour, il suffit de relancer un installateur plus récent : projets, sons et réglages sont gardés.
 
-https://github.com/user-attachments/assets/a0aef2ed-3375-4c12-99c2-6636c307b0c7
+Pour Mac, le code est prêt mais l’installateur n’est pas encore fabriqué. Cette première version n’aura pas les plugins, qui n’existent que pour Windows, et exportera en M4A au lieu du MP3.
 
-[Télécharger la vidéo en pleine qualité](presentation/Nexus%20Music%20-%20pr%C3%A9sentation.mp4?raw=true) (43 secondes, Full HD, 17 Mo)
+https://github.com/user-attachments/assets/10069cca-8eee-4bcd-9783-db9d11de3224
+
+[Télécharger la vidéo en pleine qualité](presentation/Nexus%20Music%20-%20pr%C3%A9sentation.mp4?raw=true) (1 minute, Full HD, 23 Mo)
 
 ![L’accueil : projets, dossiers et albums](captures/accueil.png)
 ![Un album, à ranger dans l’ordre voulu](captures/album.png)
@@ -73,6 +75,8 @@ Les panneaux se déplacent en glissant leur titre (ou leur bouton) : près d'un 
 | 0 | Tout voir |
 | Alt en glissant | Ignorer la grille |
 
+Sur Mac, ⌘ remplace Ctrl, ⌘1 à ⌘5 ouvrent les panneaux et ⇧⌘H l'accueil.
+
 ## Travailler sur le projet
 
 Il faut [Node.js](https://nodejs.org) 22 ou plus récent.
@@ -84,6 +88,7 @@ npm run hote         # compile les programmes des plugins et du MP3 (outils C++ 
 npm run essais       # essais complets, sans fenêtre ni son
 npm run fabriquer    # crée Application/Nexus Music.exe
 npm run installateur # crée installateurs/Installer Nexus Music.exe
+npm run mac          # sur un Mac : crée et essaie installateurs/Installer Nexus Music (Mac).dmg
 ```
 
 `node node_modules/electron/cli.js outils/raccourci.cjs` ajoute l’application au menu Démarrer.

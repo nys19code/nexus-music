@@ -1,5 +1,6 @@
 // Fabrique « Nexus Music - présentation.mp4 » à partir de scene.html et de musique.wav.
 //   node fabriquer.mjs                      la vidéo entière (1920 × 1080, 60 images par seconde)
+//   node fabriquer.mjs --verifier           dessine chaque image sans rien garder, pour trouver une erreur en quelques secondes
 //   node fabriquer.mjs --images 1.5,6,12    seulement ces instants, en JPEG, dans le dossier donné par --vers
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { spawn } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
@@ -27,11 +28,13 @@ async function painter(n) {
   let info; for (let i = 0; i < 100 && !info; i++) { await wait(100); info = await js('window.ready || null').catch(() => null); }
   if (!info) throw new Error('La scène ne se charge pas.');
   if (info.lost.length) console.log('images manquantes', info.lost);
-  return { info, shot: async (t, quality = 96) => { await js(`window.seek(${t})`); return Buffer.from((await send('Page.captureScreenshot', { format: 'jpeg', quality, optimizeForSpeed: true })).data, 'base64'); } };
+  return { info, js, shot: async (t, quality = 96) => { await js(`window.seek(${t})`); return Buffer.from((await send('Page.captureScreenshot', { format: 'jpeg', quality, optimizeForSpeed: true })).data, 'base64'); } };
 }
 const t0 = Date.now();
 try {
-  if (stills.length) {
+  if (process.argv.includes('--verifier')) {
+    const c = await painter(0); console.log(await c.js(`(() => { const l = []; for (let f = 0; f < ${FPS} * window.ready.seconds; f++) try { window.seek(f / ${FPS}); } catch (e) { l.push((f / ${FPS}).toFixed(2) + ' s : ' + e.message); } return l.length ? l.length + ' images ratées, ' + l.slice(0, 6).join(' | ') : 'toutes les images se dessinent'; })()`));
+  } else if (stills.length) {
     fs.mkdirSync(OUT, { recursive: true }); const list = [...stills];
     await Promise.all(Array.from({ length: Math.min(3, list.length) }, async (_, n) => { const c = await painter(n); if (!n) console.log(c.info.images, 'images,', c.info.seconds, 's'); for (let t; (t = list.shift()) !== undefined;) fs.writeFileSync(path.join(OUT, `t${t.toFixed(2).padStart(5, '0')}.jpg`), await c.shot(t, 88)); }));
   } else {
