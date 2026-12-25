@@ -20,6 +20,7 @@ jobs:
       - run: mkdir -p vues && npm ci
       - run: npm run -s essais
       - run: npm run -s mac
+        if: ${{ !cancelled() }} # même si un essai a raté : tout voir en un seul passage (la mise en ligne, elle, exige que tout soit réussi)
       - uses: actions/upload-artifact@v4
         if: always()
         with:
