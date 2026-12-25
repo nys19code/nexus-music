@@ -4,6 +4,7 @@
   "version": "0.14.1",
   "description": "Studio de musique : channel rack, piano roll, playlist, mixage, instruments et plugins",
   "author": "Nexus",
+  "license": "GPL-3.0-or-later",
   "private": true,
   "main": "principal.cjs",
   "scripts": {

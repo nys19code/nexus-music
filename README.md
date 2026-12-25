@@ -92,3 +92,13 @@ npm run mac          # sur un Mac : crée et essaie installateurs/Installer Nexu
 ```
 
 `node node_modules/electron/cli.js outils/raccourci.cjs` ajoute l’application au menu Démarrer.
+
+## Licence
+
+Nexus Music est un logiciel libre, sous licence [GNU GPL, version 3 ou ultérieure](LICENSE). Copyright © 2026 nys19code.
+
+- Tu peux l'utiliser, le modifier et le partager, même pour faire de la musique que tu vends : tes morceaux sont à toi.
+- Si tu partages une version modifiée, tu dois aussi partager son code, sous la même licence.
+- Il est fourni sans aucune garantie.
+
+Les plugins Diapason, VOX FX et MASTER, fournis avec l'application, ne sont pas couverts par cette licence : voir [plugins/Licences.txt](plugins/Licences.txt).

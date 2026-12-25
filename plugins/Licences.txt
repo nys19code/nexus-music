@@ -1,4 +1,10 @@
-NEXUS MUSIC - COMPOSANTS FOURNIS
+NEXUS MUSIC
+
+Copyright (C) 2026 nys19code
+Licence GNU GPL, version 3 ou ultérieure, sans aucune garantie.
+Le code et le texte de la licence : https://github.com/nys19code/nexus-music
+
+COMPOSANTS FOURNIS
 
 Les plugins Diapason, VOX FX et MASTER sont livrés sans modification avec
 Nexus Music. Ils sont construits avec JUCE 8 (AGPLv3, ou licence JUCE) :
