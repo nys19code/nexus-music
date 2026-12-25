@@ -6,6 +6,7 @@ import { ouvert, ouvrir } from './panneaux.js';
 import { tenirPlugin } from './glisser.js';
 import { ajouterEffet } from './effets.js';
 import { t } from './langue.js';
+import { MAC } from './systeme.js';
 
 const DEPART = /^(vox fx|master|diapason)$/i, effets = window.pont?.effets;
 let trouves = [], pret = true, lu = false, playlist, imports = 0;
@@ -24,13 +25,14 @@ function vignette(p) {
 
 /* ---------- importer ---------- */
 const REFUS = {
+  sansmac: 'Les plugins n’existent pas encore dans la version Mac de Nexus Music. Ceux d’un projet fait sur Windows restent sur leurs pistes.',
   installateur: 'Ce téléchargement est un programme d’installation. Lance-le toi-même : le plugin apparaîtra ensuite dans « Ajouter un plugin installé ».', vst2: 'C’est un ancien plugin VST2 (.dll). Nexus Music lit les plugins VST3.', aucun: 'Aucun plugin VST3 là-dedans.',
   bits: 'Ce plugin est fait pour un autre processeur : il faut sa version VST3 64 bits pour Windows.', mac: 'Ce plugin est fait pour Mac : il faut sa version pour Windows.', instrument: 'C’est un instrument VST. Pour l’instant, Nexus Music ne prend que les effets.', casse: 'Ce plugin ne démarre pas.',
   ouvert: 'Ce plugin est en cours d’utilisation. Retire-le de tes pistes, puis recommence.', protege: 'Cette archive est protégée par un mot de passe. Décompresse-la, puis importe le dossier.', lourd: 'Cette archive est trop lourde.', place: 'Il n’y a plus assez de place sur le disque.', illisible: 'Ce fichier n’a pas pu être lu.',
 };
 const refuser = (r) => dialogue(t('Plugin non importé'), t(REFUS[r] ?? REFUS.illisible), [[t('OK'), '', true]]);
 async function pendant(faire) {
-  imports++; ouvrir('plugins'); dessiner(); let r; try { r = await faire(); } catch (e) { console.error(e); r = { erreur: 'illisible' }; } finally { imports--; }
+  if (MAC) return void refuser('sansmac'); imports++; ouvrir('plugins'); dessiner(); let r; try { r = await faire(); } catch (e) { console.error(e); r = { erreur: 'illisible' }; } finally { imports--; }
   if (r?.ajoutes) { const avant = montres().map((p) => p.cle); trouves = r.plugins; for (const n of r.ajoutes) images.delete(n); if (preferences.plugins) { preferences.plugins = [...new Set([...avant, ...r.ajoutes])]; garderPreferences(); } avis(t(r.ajoutes.length > 1 ? '{n} plugins ajoutés' : '« {nom} » ajouté à tes plugins', { n: r.ajoutes.length, nom: r.ajoutes[0].replace(/\.vst3$/i, '') })); }
   dessiner(); if (r?.erreur || r?.refus?.length) await refuser(r.erreur ?? r.refus[0]);
 }

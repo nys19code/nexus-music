@@ -2,6 +2,7 @@
 import { etat, quand, signaler, valider, motifActif, canalActif, notesDe, enPas, pasDe, basculerPas, longueur, supprimerCanal, identifiant, borne, PAS, RACINE, MESURE } from './modele.js';
 import { t } from './langue.js';
 import { $, $$, creer, icone, menu, souris, rotatif, renommer, teinte, trajet } from './ui.js';
+import { clicDroit } from './systeme.js';
 
 const pourcent = (v) => t('{n} %', { n: Math.round(v * 100) });
 const cote = (v) => (Math.abs(v) < .01 ? t('centre') : t(v < 0 ? '{n} % à gauche' : '{n} % à droite', { n: Math.round(Math.abs(v) * 100) }));
@@ -96,8 +97,8 @@ function gestes() {
     if (e.target.tagName === 'CANVAS') { const c = canalDe(e.target); choisirCanal(c); actions.ouvrir('piano'); return; }
     const b = e.target.closest('[data-pas]'); if (!b || e.button === 1) return;
     e.preventDefault(); const c = canalDe(b), allume = b.classList.contains('oui'); choisirCanal(c);
-    if (force && !e.button) { if (!allume) { basculerPas(motifActif(), c.id, +b.dataset.pas, true); peindre(c); } geste = { force: true, rangee: b.closest('.rangee'), y: e.clientY }; doser(b, e); }
-    else { geste = { allumer: e.button === 2 ? false : !allume, vus: new Set(), q: { x: e.clientX, y: e.clientY } }; poser(b, geste, true); }
+    if (force && !e.button && !clicDroit(e)) { if (!allume) { basculerPas(motifActif(), c.id, +b.dataset.pas, true); peindre(c); } geste = { force: true, rangee: b.closest('.rangee'), y: e.clientY }; doser(b, e); }
+    else { geste = { allumer: clicDroit(e) ? false : !allume, vus: new Set(), q: { x: e.clientX, y: e.clientY } }; poser(b, geste, true); }
     boite.setPointerCapture(e.pointerId);
   });
   const poser = (b, g, son) => { const c = canalDe(b), cle = c.id + b.dataset.pas; if (g.vus.has(cle) || b.closest('.rangee').classList.contains('notes')) return; g.vus.add(cle); if (b.classList.contains('oui') === g.allumer) return; basculerPas(motifActif(), c.id, +b.dataset.pas, g.allumer); peindre(c); if (son && g.allumer && !moteur.enLecture) moteur.apercu(c); };

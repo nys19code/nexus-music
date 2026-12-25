@@ -23,6 +23,7 @@ import * as fichiers from './fichiers.js';
 import * as maison from './maison.js';
 import { t, nombre, installerLangue, choisirLangue } from './langue.js';
 import { creerContexte, installerParametres, ouvrirParametres } from './parametres.js';
+import { MAC, cmd, zoome, PANNEAU } from './systeme.js';
 
 installerLangue(); appliquerTheme();
 const moteur = new Moteur(creerContexte());
@@ -123,20 +124,21 @@ $$('[data-zone]').forEach((z) => { z.addEventListener('pointerdown', () => { act
 addEventListener('keydown', (e) => {
   if (maison.visible() || $('dialog[open]') || e.target.matches('input:not([type=range]),textarea')) return;
   if (zone === 'instrument' && ouvert('instrument')) { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (frapper(e)) return e.preventDefault(); if (d && !e.target.matches('input,select,.rotatif')) { e.preventDefault(); return decalerClavier(d); } }
-  const c = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey, vue = zone === 'playlist' ? playlist : zone === 'piano' ? piano : null; let fait = true;
+  const c = e.key.toLowerCase(), ctrl = cmd(e), vue = zone === 'playlist' ? playlist : zone === 'piano' ? piano : null; let fait = true;
+  if (MAC && ctrl && (/^[hmqw]$/.test(c) ? !e.shiftKey : e.ctrlKey)) return; // ⌘H, ⌘M, ⌘Q, ⌘W et ⌃⌘F sont au Mac
   if (e.key === ' ') lire();
   else if (ctrl && c === 'z') e.shiftKey ? rejouer() : defaire(); else if (ctrl && c === 'y') rejouer();
-  else if (ctrl && c === 's') fichiers.enregistrer(e.shiftKey); else if (ctrl && c === 'o') fichiers.ouvrir(); else if (ctrl && c === 'n') fichiers.nouveau(); else if (ctrl && c === 'h') maison.ouvrir(); else if (ctrl && c === ',') ouvrirParametres(); else if (ctrl && c === 'e') exporter();
-  else if (e.key === 'F5') toutFermer(); else if (e.key === 'F6') basculer('rack'); else if (e.key === 'F7') basculer('piano'); else if (e.key === 'F8') basculer('biblio'); else if (e.key === 'F9') basculer('mixeur'); else if (e.key === 'F10') basculer('plugins'); else if (e.key === 'F12') basculer('instruments'); else if (e.key === 'F11') window.pont?.pleinEcran();
+  else if (ctrl && c === 's') fichiers.enregistrer(e.shiftKey); else if (ctrl && c === 'o') fichiers.ouvrir(); else if (ctrl && c === 'n') fichiers.nouveau(); else if (ctrl && c === 'h') maison.ouvrir(); else if (MAC && ctrl && PANNEAU[e.code]) basculer(PANNEAU[e.code]); else if (ctrl && c === ',') ouvrirParametres(); else if (ctrl && c === 'e') exporter();
+  else if (e.key === 'F5') toutFermer(); else if (e.key === 'F6') basculer('rack'); else if (e.key === 'F7') basculer('piano'); else if (e.key === 'F8') basculer('biblio'); else if (e.key === 'F9') basculer('mixeur'); else if (e.key === 'F10' && !MAC) basculer('plugins'); else if (e.key === 'F12') basculer('instruments'); else if (e.key === 'F11') window.pont?.pleinEcran();
   else if (!ctrl && c === 'h' && vue === piano && !e.target.matches('select')) { if (!e.repeat && !enregistre()) piano.commande('humaniser'); }
   else if (!ctrl && c === 'r' && !e.repeat) basculerPrise(); else if (!ctrl && c === 'l') mode(etat.mode === 'motif' ? 'morceau' : 'motif');
   else if (vue) {
-    if (!ctrl && c === '0') { vue.toutVoir(); return e.preventDefault(); } const cmd = ctrl ? { a: 'tout', c: 'copier', x: 'couper', v: 'coller', d: 'dupliquer', b: 'dupliquer', q: 'quantifier' }[c] : { delete: 'effacer', backspace: 'effacer', escape: 'rien' }[c], outil = !ctrl && { p: 'crayon', e: 'selection', d: 'gomme', c: 'couper' }[c], f = { ArrowUp: 1, ArrowDown: -1 }[e.key], g = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!ctrl && c === '0') { vue.toutVoir(); return e.preventDefault(); } const cmd = ctrl ? { a: 'tout', c: 'copier', x: 'couper', v: 'coller', d: 'dupliquer', b: 'dupliquer', [MAC ? 'u' : 'q']: 'quantifier' }[c] : { delete: 'effacer', backspace: 'effacer', escape: 'rien' }[c], outil = !ctrl && { p: 'crayon', e: 'selection', d: 'gomme', c: 'couper' }[c], f = { ArrowUp: 1, ArrowDown: -1 }[e.key], g = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (cmd) vue.commande(cmd); else if (outil) vue.choisirOutil(outil); else if (e.target.matches('select,input')) fait = false; else if (f) vue.commande('monter', f * (e.shiftKey || ctrl ? 12 : 1)); else if (g) vue.commande('avancer', g); else fait = false;
   } else fait = false;
   if (fait) e.preventDefault();
 });
-addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false }); // pas de zoom de la page entière
+addEventListener('wheel', (e) => { if (zoome(e)) e.preventDefault(); }, { passive: false }); // pas de zoom de la page entière
 
 /* ---------- fichiers déposés depuis Windows ---------- */
 { // sur une piste : posés dans la playlist ; dans le channel rack : ajoutés, ou à la place d'un son ; un dossier ou une archive : un drum kit, ou un plugin dans le panneau Plugins

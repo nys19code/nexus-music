@@ -6,6 +6,7 @@ import { ouvrirHumain, annulerHumain } from './humain.js';
 import { Toile, grilleAuto, ecartLisible, dessinerGrille, boiteRonde, dessinerRegle } from './toile.js';
 import { C, encre, melange } from './theme.js';
 import { touchesTenues } from './jeu.js';
+import { cmd, zoome, clicDroit } from './systeme.js';
 
 const CLAVIER = 66, REGLE = 26, FORCE = 72, LIBRE = 1 / 64, SEUIL = 44, PX_MAX = 300, NOIRES = new Set([1, 3, 6, 8, 10]);
 export const OUTILS = [['crayon', 'Crayon', 'P'], ['selection', 'Sélection', 'E'], ['gomme', 'Gomme', 'D'], ['couper', 'Couper', 'C']];
@@ -87,13 +88,13 @@ export class Piano {
     c.addEventListener('pointerup', () => this.relacher()); c.addEventListener('pointercancel', () => this.relacher());
     c.addEventListener('pointerleave', () => { this.survol = null; this.vue.invalider(); });
     c.addEventListener('wheel', (e) => {
-      if (e.ctrlKey) { e.preventDefault(); this.zoomer(Math.exp(borne(-e.deltaY, -240, 240) * .0028), this.vue.point(e).x); }
+      if (zoome(e)) { e.preventDefault(); this.zoomer(Math.exp(borne(-e.deltaY, -240, 240) * .0028), this.vue.point(e).x); }
       else if (e.altKey) { e.preventDefault(); const p = this.vue.point(e), k = this.k(p.y); this.hl = borne(this.hl + (e.deltaY < 0 ? 1.5 : -1.5), 9, 32); this.etendre(); this.vue.zone.scrollTop = REGLE + (TOUCHE_MAX - k + .5) * this.hl - p.y; this.vue.invalider(); }
     }, { passive: false });
   }
   appuyer(e) {
     if (!this.canal || e.button === 1) return;
-    const p = this.vue.point(e), bas = this.vue.h - FORCE, droit = e.button === 2; this.vue.toile.setPointerCapture(e.pointerId);
+    const p = this.vue.point(e), bas = this.vue.h - FORCE, droit = clicDroit(e); this.vue.toile.setPointerCapture(e.pointerId);
     if (p.y < REGLE) { if (p.x > CLAVIER) { this.geste = { type: 'tete' }; this.bouger(e); } return; }
     if (p.y >= bas) { if (p.x > CLAVIER) { this.geste = { type: 'force' }; this.bouger(e); } return; }
     if (p.x < CLAVIER) { const k = this.k(p.y); this.geste = { type: 'clavier', k }; this.jouer([k], true); this.vue.invalider(); return; }
@@ -101,18 +102,18 @@ export class Piano {
     if (outil === 'gomme') { this.geste = { type: 'gomme', p }; this.effacerSous(p); return; }
     if (n && outil === 'couper') { this.trancher(n, p, e.altKey); return; }
     if (n) {
-      if (e.ctrlKey) { this.choix.has(n) ? this.choix.delete(n) : this.choix.add(n); this.vue.invalider(); return; }
+      if (cmd(e)) { this.choix.has(n) ? this.choix.delete(n) : this.choix.add(n); this.vue.invalider(); return; }
       if (!this.choix.has(n)) this.choix = new Set([n]);
       const bord = this.bord(n, p);
       if (!bord && e.shiftKey) { const copies = [...this.choix].map((x) => ({ ...x })), i = [...this.choix].indexOf(n); this.notes.push(...copies); this.choix = new Set(copies); return this.saisir(copies[i], p, null); }
       return this.saisir(n, p, bord);
     }
-    if (outil === 'crayon' && !e.ctrlKey) {
+    if (outil === 'crayon' && !cmd(e)) {
       const t = Math.max(0, this.sousCaler(this.t(p.x))); if (t >= MESURES_MAX * MESURE) return;
       const k = e.altKey ? this.k(p.y) : this.versGamme(this.k(p.y)), l = this.hauteurs(k).map((h) => ({ t, d: this.duree, k: h, v: this.v }));
       this.notes.push(...l); this.choix = new Set(l); this.jouer(l.map((x) => x.k)); this.saisir(l[0], p, null); this.geste.neuf = true; this.allonger(); return;
     }
-    if (outil !== 'couper') { if (!e.ctrlKey) this.choix.clear(); this.geste = { type: 'cadre', a: { t: this.t(p.x), y: p.y + this.vue.sy }, b: { t: this.t(p.x), y: p.y + this.vue.sy }, avant: new Set(this.choix) }; this.vue.invalider(); }
+    if (outil !== 'couper') { if (!cmd(e)) this.choix.clear(); this.geste = { type: 'cadre', a: { t: this.t(p.x), y: p.y + this.vue.sy }, b: { t: this.t(p.x), y: p.y + this.vue.sy }, avant: new Set(this.choix) }; this.vue.invalider(); }
   }
   saisir(n, p, bord) {
     this.geste = { type: bord ?? 'bouger', n, t0: this.t(p.x), k0: this.k(p.y), x0: p.x, dep: new Map([...this.choix].map((x) => [x, { ...x }])) };
@@ -150,9 +151,9 @@ export class Piano {
   survoler(p, e) {
     const n = this.sous(p), d = p.x > CLAVIER && p.y > REGLE && p.y < this.vue.h - FORCE; let c = 'default';
     if (p.y < REGLE && p.x > CLAVIER) c = 'pointer'; else if (p.y >= this.vue.h - FORCE && p.x > CLAVIER) c = 'ns-resize'; else if (p.x < CLAVIER && p.y > REGLE) c = 'pointer';
-    else if (d) c = this.outil === 'gomme' ? 'crosshair' : this.outil === 'couper' ? (n ? 'col-resize' : 'default') : n ? (this.bord(n, p) ? 'ew-resize' : 'move') : this.outil === 'crayon' && !e.ctrlKey ? 'cell' : 'crosshair';
+    else if (d) c = this.outil === 'gomme' ? 'crosshair' : this.outil === 'couper' ? (n ? 'col-resize' : 'default') : n ? (this.bord(n, p) ? 'ew-resize' : 'move') : this.outil === 'crayon' && !cmd(e) ? 'cell' : 'crosshair';
     this.vue.toile.style.cursor = c;
-    const s = d && !n && this.outil === 'crayon' && !e.ctrlKey ? { t: this.sousCaler(this.t(p.x)), k: e.altKey ? this.k(p.y) : this.versGamme(this.k(p.y)) } : null, cle = s ? `${s.t}/${s.k}` : '';
+    const s = d && !n && this.outil === 'crayon' && !cmd(e) ? { t: this.sousCaler(this.t(p.x)), k: e.altKey ? this.k(p.y) : this.versGamme(this.k(p.y)) } : null, cle = s ? `${s.t}/${s.k}` : '';
     this.ligne = d ? this.k(p.y) : null;
     if (cle !== this.cleSurvol || this.ligne !== this.ligneAvant) { this.cleSurvol = cle; this.ligneAvant = this.ligne; this.survol = s; this.vue.invalider(); }
   }

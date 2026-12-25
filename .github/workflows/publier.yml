@@ -1,0 +1,36 @@
+# Quand une étiquette de version (v1.2.3) est envoyée : un Mac prêté par GitHub essaie l'application, fabrique son installateur,
+# puis met les installateurs Windows et Mac sur la page de téléchargement.
+name: Publier
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      CAPTURES: ${{ github.workspace }}/vues
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: mkdir -p vues && npm ci
+      - run: npm run -s essais
+      - run: npm run -s mac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vues-du-mac
+          path: vues
+          retention-days: 5
+      - name: Page de téléchargement
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git lfs pull --include "installateurs/Installer Nexus Music.exe"
+          cp "installateurs/Installer Nexus Music.exe" Installer-Nexus-Music-Windows.exe
+          cp "installateurs/Installer Nexus Music (Mac).dmg" Installer-Nexus-Music-Mac.dmg
+          gh release create "$GITHUB_REF_NAME" --title "Nexus Music ${GITHUB_REF_NAME#v}" --notes-file outils/mac/notes.md Installer-Nexus-Music-Windows.exe Installer-Nexus-Music-Mac.dmg

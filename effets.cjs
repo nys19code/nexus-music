@@ -5,7 +5,10 @@ const fs = require('fs/promises'), os = require('os'), path = require('path'), {
 const VST3 = /\.vst3$/i, existe = (f) => fs.access(f).then(() => true, () => false), dossier = (f) => fs.stat(f).then((s) => s.isDirectory(), () => false), IMPORT_MAX = 6 * 1024 ** 3;
 const binaire = async (f) => ((await dossier(f)) ? path.join(f, 'Contents', 'x86_64-win', path.basename(f)) : f); // un plugin est un fichier .vst3, ou un dossier .vst3 qui contient le fichier
 
-module.exports = function installerEffets({ fenetre, essai, perso, dialog, images }) {
+module.exports = function installerEffets({ sans, fenetre, essai, perso, dialog, images }) {
+  if (sans) { // le programme qui ouvre les plugins n'existe que pour Windows : sur Mac, un effet répond « absent » et la musique passe
+    for (const n of ['lire', 'importer', 'deposer', 'jeter']) ipcMain.handle(`effets:${n}`, () => ({ plugins: [], pret: true })); ipcMain.handle('effets:image', () => null); ipcMain.on('effet:ouvrir', (e) => e.ports[1].postMessage({ type: 'X', texte: 'absent' })); return;
+  }
   const fournis = app.isPackaged ? path.join(process.resourcesPath, 'plugins') : path.join(__dirname, 'plugins'), systeme = essai ? [process.env.NEXUS_MUSIC_VST3].filter(Boolean) : [path.join(process.env.CommonProgramFiles ?? 'C:\\Program Files\\Common Files', 'VST3'), path.join(process.env.LOCALAPPDATA ?? '', 'Programs', 'Common', 'VST3')];
   const hote = app.isPackaged ? path.join(process.resourcesPath, 'nexus-vst.exe') : path.join(__dirname, 'hote', 'fait', 'nexus-vst.exe');
   let connus = new Map(), fil = null;

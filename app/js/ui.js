@@ -2,6 +2,7 @@
 import { borne, COULEURS } from './modele.js';
 import { t } from './langue.js';
 import { C, melange } from './theme.js';
+import { touches } from './systeme.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -48,7 +49,7 @@ export function menu(ancre, lignes) {
   for (const l of lignes.filter(Boolean)) {
     if (l === '-') boite.append(creer('hr'));
     else if (l.couleurs) boite.append(creer('div', { class: 'palette' }, ...COULEURS.map((c, i) => creer('button', { role: 'menuitem', 'aria-label': t('Couleur {n}', { n: i + 1 }), style: `--c:${c}`, 'aria-current': c === l.choisie, onclick: () => { fermerMenu(); l.faire(c); } }))));
-    else boite.append(creer('button', { role: 'menuitem', class: l.danger ? 'danger' : null, disabled: !!l.inactif, 'aria-current': !!l.coche, onclick: () => { fermerMenu(); l.faire(); } }, l.couleur ? creer('i', { style: `--c:${l.couleur}` }) : null, creer('span', {}, l.nom), l.raccourci ? creer('kbd', {}, l.raccourci) : null));
+    else boite.append(creer('button', { role: 'menuitem', class: l.danger ? 'danger' : null, disabled: !!l.inactif, 'aria-current': !!l.coche, onclick: () => { fermerMenu(); l.faire(); } }, l.couleur ? creer('i', { style: `--c:${l.couleur}` }) : null, creer('span', {}, l.nom), l.raccourci ? creer('kbd', {}, touches(l.raccourci)) : null));
   }
   montrer(boite, ancre);
   boite.addEventListener('keydown', (e) => {

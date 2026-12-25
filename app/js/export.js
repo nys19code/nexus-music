@@ -6,6 +6,7 @@ import { wav24, pcm16 } from './wav.js';
 import { preferences, garderPreferences } from './preferences.js';
 import { $, avis, creer } from './ui.js';
 import { t, nombre } from './langue.js';
+import { MAC } from './systeme.js';
 
 const PAQUET = 8192, AVANT = .5, QUEUE = 12, SILENCE = 3e-5; // échantillons calculés à la fois ; secondes avant le début (retirées ensuite) et laissées à la fin pour les échos
 export class Annule extends Error {}
@@ -46,8 +47,8 @@ export async function ouvrirExport(moteur, terminer) {
   const bascule = (id, nom, options, valeur, faire) => [creer('span', { id }, nom), creer('div', { class: 'bascule', role: 'radiogroup', 'aria-labelledby': id }, ...options.map(([v, n]) => creer('button', { role: 'radio', 'aria-checked': valeur === v, 'data-valeur': v, onclick: () => { faire(v); choisir(); $(`.export [data-valeur=${v}]`)?.focus(); } }, n)))];
   function choisir() {
     const { debut, fin } = zone(), s = (fin - debut) / vitesse(), mp3 = preferences.format === 'mp3', coupe = [...p.pistes, ...p.canaux].some((x) => x.muet || x.solo);
-    d.replaceChildren(titre(t('Exporter le morceau')), creer('div', { class: 'reglages' }, ...bascule('titre-format', t('Format'), [['wav', 'WAV'], ['mp3', 'MP3']], preferences.format, (v) => { preferences.format = v; garderPreferences(); }), creer('p', {}, t(mp3 ? 'Léger : pour l’envoyer ou l’écouter partout.' : 'La meilleure qualité : pour le retravailler ou le publier.')),
-      ...(b.active ? bascule('titre-quoi', t('Partie'), [['tout', t('Tout le morceau')], ['boucle', t('Passage en boucle')]], quoi, (v) => { quoi = v; }) : []), creer('span', {}, t('Durée')), creer('span', { class: 'duree' }, `${temps(s)} · ${t('environ {taille}', { taille: taille(s * (mp3 ? 40000 : debit() * 6)) })}`), ...(coupe ? [creer('p', {}, t('Comme à l’écoute : ce qui est coupé (M) ou isolé (S) l’est aussi dans le fichier.'))] : [])),
+    d.replaceChildren(titre(t('Exporter le morceau')), creer('div', { class: 'reglages' }, ...bascule('titre-format', t('Format'), [['wav', 'WAV'], ['mp3', MAC ? 'M4A' : 'MP3']], preferences.format, (v) => { preferences.format = v; garderPreferences(); }), creer('p', {}, t(mp3 ? 'Léger : pour l’envoyer ou l’écouter partout.' : 'La meilleure qualité : pour le retravailler ou le publier.')),
+      ...(b.active ? bascule('titre-quoi', t('Partie'), [['tout', t('Tout le morceau')], ['boucle', t('Passage en boucle')]], quoi, (v) => { quoi = v; }) : []), creer('span', {}, t('Durée')), creer('span', { class: 'duree' }, `${temps(s)} · ${t('environ {taille}', { taille: taille(s * (mp3 ? (MAC ? 32000 : 40000) : debit() * 6)) })}`), ...(coupe ? [creer('p', {}, t('Comme à l’écoute : ce qui est coupé (M) ou isolé (S) l’est aussi dans le fichier.'))] : [])),
     boutons(fermer(t('Annuler')), creer('button', { class: 'principal', id: 'lancer-export', autofocus: true, onclick: lancer }, t('Exporter…'))));
   }
   async function lancer() {

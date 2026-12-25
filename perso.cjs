@@ -2,9 +2,9 @@
 const fs = require('fs/promises'), path = require('path');
 const SOUS = { plugins: 'Plugins', kits: 'Drum Kits', instruments: 'Instruments' };
 
-module.exports = function dossierPersonnel({ ipcMain, shell, musique, essai }) {
+module.exports = function dossierPersonnel({ ipcMain, shell, musique, essai, sans = [] }) {
   const racine = () => path.join(musique(), 'Nexus Music'), dossier = (nom) => path.join(racine(), SOUS[nom]);
-  const preparer = () => Promise.all(Object.keys(SOUS).map((n) => fs.mkdir(dossier(n), { recursive: true }))).catch((e) => console.info(e.message));
+  const preparer = () => Promise.all(Object.keys(SOUS).filter((n) => !sans.includes(n)).map((n) => fs.mkdir(dossier(n), { recursive: true }))).catch((e) => console.info(e.message));
   /** Vrai si ce chemin est rangé directement dans l'un des sous-dossiers. */
   const contient = (nom, chemin) => typeof chemin === 'string' && path.dirname(path.resolve(chemin)).toLowerCase() === path.resolve(dossier(nom)).toLowerCase();
   /** Un nom libre dans un sous-dossier, sans rien écraser. */

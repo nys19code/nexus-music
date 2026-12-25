@@ -1,8 +1,9 @@
-// Seules ces fonctions passent de la page à Windows.
+// Seules ces fonctions passent de la page au système.
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 // Chaque effet a deux ports : le son, puis les commandes. Ils partent de la page et passent tels quels à Windows.
 addEventListener('message', (e) => { if (e.source === window && e.data?.effet && e.ports.length === 2) ipcRenderer.postMessage('effet:ouvrir', e.data.effet, [...e.ports]); });
 contextBridge.exposeInMainWorld('pont', {
+  mac: process.platform === 'darwin' || process.argv.includes('--comme-un-mac'),
   enregistrer: (p) => ipcRenderer.invoke('projet:enregistrer', p),
   ouvrir: (p) => ipcRenderer.invoke('projet:ouvrir', p),
   lireProjet: (id) => ipcRenderer.invoke('projet:lire', id),

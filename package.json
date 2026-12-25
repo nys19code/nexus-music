@@ -11,7 +11,8 @@
     "hote": "node outils/hote.mjs",
     "essais": "node outils/essais.mjs",
     "fabriquer": "node outils/fabriquer.mjs",
-    "installateur": "node outils/installateur/fabriquer.mjs"
+    "installateur": "node outils/installateur/fabriquer.mjs",
+    "mac": "node outils/mac/fabriquer.mjs"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",
