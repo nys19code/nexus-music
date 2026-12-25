@@ -1,11 +1,11 @@
-// Channel rack, piano roll, table de mixage, bibliothèque, plugins, instruments : les ouvrir, les fermer, les déplacer. Un panneau est accroché à un bord ou flotte au-dessus de la playlist.
+// Channel rack, piano roll, table de mixage, bibliothèque, plugins, instruments, paroles : les ouvrir, les fermer, les déplacer. Un panneau est accroché à un bord ou flotte au-dessus de la playlist.
 import { $, $$, creer, cacherBulle, fermerMenu, sansClic } from './ui.js';
 import { borne } from './modele.js';
 
-const NOMS = ['rack', 'piano', 'mixeur', 'biblio', 'plugins', 'instruments', 'instrument'], LIEUX = ['bas', 'gauche', 'droite', 'libre'], SEPARE = 8, CENTRE_MIN = 420, L_MIN = 340, H_MIN = 230, APPROCHE = 60;
+const NOMS = ['rack', 'piano', 'mixeur', 'biblio', 'plugins', 'instruments', 'instrument', 'paroles'], LIEUX = ['bas', 'gauche', 'droite', 'libre'], SEPARE = 8, CENTRE_MIN = 420, L_MIN = 340, H_MIN = 230, APPROCHE = 60;
 // cote : largeur sur un bord (nulle : selon la fenêtre) ; x, y, l, h : place quand il flotte
 const DEPART = { rack: { lieu: 'bas', cote: null, x: 40, y: 60, l: 960, h: 390 }, piano: { lieu: 'bas', cote: null, x: 70, y: 90, l: 1000, h: 470 }, mixeur: { lieu: 'bas', cote: null, x: 60, y: 80, l: 980, h: 400 },
-  biblio: { lieu: 'droite', cote: null, x: 100, y: 40, l: 460, h: 560 }, plugins: { lieu: 'droite', cote: 340, x: 120, y: 50, l: 360, h: 460 }, instruments: { lieu: 'droite', cote: 340, x: 140, y: 60, l: 380, h: 560 }, instrument: { lieu: 'libre', cote: 620, x: 170, y: 360, l: 900, h: 390 } };
+  biblio: { lieu: 'droite', cote: null, x: 100, y: 40, l: 460, h: 560 }, plugins: { lieu: 'droite', cote: 340, x: 120, y: 50, l: 360, h: 460 }, instruments: { lieu: 'droite', cote: 340, x: 140, y: 60, l: 380, h: 560 }, instrument: { lieu: 'libre', cote: 620, x: 170, y: 360, l: 900, h: 390 }, paroles: { lieu: 'droite', cote: 400, x: 160, y: 40, l: 460, h: 600 } };
 const MESURES = { instrument: [560, 330] }, GABARITS = { simple: { l: 900, h: 390, mini: [560, 330] }, synthe: { l: 1040, h: 620, mini: [600, 420] } }; let gabarit = 'simple'; // taille minimale d'un panneau qui flotte, quand elle est particulière
 let lu = {}; try { lu = JSON.parse(localStorage.getItem('panneaux')) ?? {}; } catch { /* illisible : places de départ */ }
 const places = Object.fromEntries(NOMS.map((n) => { const p = { ...DEPART[n] }, v = lu[n] ?? {}; if (LIEUX.includes(v.lieu)) p.lieu = v.lieu; for (const c of ['cote', 'x', 'y', 'l', 'h']) if (Number.isFinite(v[c])) p[c] = v[c]; return [n, p]; }));

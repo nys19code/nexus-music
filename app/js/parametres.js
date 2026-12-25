@@ -1,6 +1,6 @@
 // Paramètres : apparence, langue, son et claviers MIDI. Tout s'applique tout de suite.
 import { preferences as p, garderPreferences } from './preferences.js';
-import { t, nombre } from './langue.js';
+import { t, nombre, LANGUES } from './langue.js';
 import { RACINE, quand } from './modele.js';
 import { $, creer, icone, avis } from './ui.js';
 import { TEINTES, appliquerTheme } from './theme.js';
@@ -78,7 +78,7 @@ export function ouvrirParametres() {
     const parties = {
       apparence: () => [...bascule('titre-theme', t('Thème'), [['sombre', t('Sombre')], ['clair', t('Clair')], ['systeme', t('Comme Windows')]], () => p.theme, (v) => { p.theme = v; garderPreferences(); appliquerTheme(); }),
         creer('span', { id: 'titre-couleur' }, t('Couleur')), creer('div', { class: 'teintes', role: 'radiogroup', 'aria-labelledby': 'titre-couleur' }, pastille(null, t('Neutre')), ...TEINTES.map((c, i) => pastille(c, t('Couleur {n}', { n: i + 1 }))), creer('label', { class: `teinte libre${libre ? ' prise' : ''}`, 'data-aide': 'Choisir une autre couleur', style: libre ? `--c:${p.couleur}` : null }, champ)), creer('hr'),
-        ...bascule('titre-langue', t('Langue'), [['fr', 'Français', { lang: 'fr' }], ['en', 'English', { lang: 'en' }]], () => p.langue, (l) => { actions.langue(l); entete(); }), creer('hr'),
+        ...bascule('titre-langue', t('Langue'), Object.entries(LANGUES).map(([l, nom]) => [l, nom, { lang: l }]), () => p.langue, (l) => { actions.langue(l); entete(); }), creer('hr'),
         creer('span', {}, t('Dossier Nexus Music')), creer('button', { class: 'petit', id: 'ouvrir-dossier', onclick: () => window.pont?.perso.ouvrir('') }, t('Ouvrir le dossier')), creer('p', {}, t('Tes plugins, tes drum kits et tes instruments sont rangés là, dans Musique. Ce que tu y déposes apparaît dans l’application.')), creer('hr'),
         creer('span', {}, t('Mises à jour')), creer('button', { class: 'petit', id: 'chercher-maj', onclick: mettreAJour }, t('Chercher une mise à jour'))],
       son: () => [...choix(t('Sortie son'), 'sortie-son', liste(sorties, p.sortie), valeur(sorties, p.sortie), async (v) => { garder('sortie', sorties)(v); arreterMicro(); await brancherSortie(); }), creer('button', { class: 'petit', id: 'tester-sortie', onclick: testerSortie }, t('Tester')),

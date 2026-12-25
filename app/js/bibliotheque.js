@@ -8,7 +8,7 @@ import { enWav } from './wav.js';
 import { preparer } from './instruments-perso.js';
 import { tenir, viserSon, demarquer, preparerRack } from './glisser.js';
 import { ouvert, ouvrir, fermer, retablir, etatPanneaux } from './panneaux.js';
-import { EN, t, langueActive } from './langue.js';
+import { formes, t, langueActive } from './langue.js';
 import { importer, ajouterSon, garderSon, nomAutomatique } from './fichiers.js';
 
 const PAGE = 240, NEXUS = 'nexus', SANS = '-', FL = 'FL', PACKS_FL = ['JERSEY', 'DRILL', 'LOFI', 'BANGHIPHOP'], // les packs montrés du dossier FL tant que rien d'autre n'a été choisi
@@ -24,7 +24,7 @@ function ranger(liste) {
     const packs = d.pack ? [[d.nom, d.fichiers]] : Map.groupBy(d.fichiers, (f) => (f.includes('/') ? f.slice(0, f.indexOf('/')) : d.nom)); // un drum pack importé garde son nom, quels que soient ses sous-dossiers
     for (const [pack, l] of packs) { const bruts = l.map((f) => f.slice(f.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '')), debut = debutCommun(bruts), stylesPack = stylesDuPack(pack, l, d.nom); l.forEach((rel, i) => { const r = rayonDe(rel); fichiers.push({ cle: `${d.dossier}|${rel}`, dossier: d.dossier, rel, ...lireNom(bruts[i], debut), rayon: r, couleur: couleur[r], source: `${d.dossier}|${pack}`, pack, stylesPack }); }); }
   }
-  nommer(fichiers, SONS.flatMap((s) => [s.nom, EN[s.nom] ?? s.nom])); classerStyles();
+  nommer(fichiers, SONS.flatMap((s) => formes(s.nom))); classerStyles();
   const ordre = new Intl.Collator(langueActive(), { numeric: true, sensitivity: 'base' }); fichiers.sort((a, b) => ordre.compare(a.nom, b.nom)); trier();
 }
 /** Sépare les packs montrés de ceux que l'on ne veut pas voir. Les fichiers ne sont pas touchés. */

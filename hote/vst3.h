@@ -73,9 +73,15 @@ struct IParameterChanges : FUnknown {
   virtual int32_t __stdcall getParameterCount() = 0; virtual IParamValueQueue* __stdcall getParameterData(int32_t) = 0; virtual IParamValueQueue* __stdcall addParameterData(const ParamID&, int32_t& i) = 0;
   static constexpr Uid iid{ 0xA4779663, 0x0BB64A56, 0xB44384A8, 0x466FEB9D };
 };
+/** Une note jouée ou relâchée, avec l'échantillon du bloc où elle tombe. */
+struct Event {
+  enum : uint16_t { kNoteOnEvent = 0, kNoteOffEvent = 1 }; int32_t busIndex, sampleOffset; double ppqPosition; uint16_t flags, type;
+  union { struct { int16_t channel, pitch; float tuning, velocity; int32_t length, noteId; } noteOn; struct { int16_t channel, pitch; float velocity; int32_t noteId; float tuning; } noteOff; uint64_t reste[3]; };
+};
+struct IEventList : FUnknown { virtual int32_t __stdcall getEventCount() = 0; virtual tresult __stdcall getEvent(int32_t i, Event&) = 0; virtual tresult __stdcall addEvent(Event&) = 0; static constexpr Uid iid{ 0x3A2C4214, 0x346349FE, 0xB2C4F397, 0xB9695A44 }; };
 struct ProcessData {
   int32_t processMode = 0, symbolicSampleSize = 0, numSamples = 0, numInputs = 0, numOutputs = 0; AudioBusBuffers *inputs = nullptr, *outputs = nullptr;
-  IParameterChanges *inputParameterChanges = nullptr, *outputParameterChanges = nullptr; void *inputEvents = nullptr, *outputEvents = nullptr; ProcessContext* processContext = nullptr;
+  IParameterChanges *inputParameterChanges = nullptr, *outputParameterChanges = nullptr; IEventList *inputEvents = nullptr, *outputEvents = nullptr; ProcessContext* processContext = nullptr;
 };
 struct IAudioProcessor : FUnknown {
   virtual tresult __stdcall setBusArrangements(uint64_t* entrees, int32_t ne, uint64_t* sorties, int32_t ns) = 0; virtual tresult __stdcall getBusArrangement(int32_t sens, int32_t i, uint64_t&) = 0; virtual tresult __stdcall canProcessSampleSize(int32_t) = 0;
@@ -129,5 +135,5 @@ struct IMessage : FUnknown { virtual FIDString __stdcall getMessageID() = 0; vir
 struct IConnectionPoint : FUnknown { virtual tresult __stdcall connect(IConnectionPoint*) = 0; virtual tresult __stdcall disconnect(IConnectionPoint*) = 0; virtual tresult __stdcall notify(IMessage*) = 0; static constexpr Uid iid{ 0x70A4156F, 0x6E6E4026, 0x989148BF, 0xAA60D8D1 }; };
 struct IHostApplication : FUnknown { virtual tresult __stdcall getName(String128) = 0; virtual tresult __stdcall createInstance(TUID cid, TUID iid, void** obj) = 0; static constexpr Uid iid{ 0x58E595CC, 0xDB2D4969, 0x8B6AAF8C, 0x36A664E5 }; };
 
-static_assert(sizeof(ProcessSetup) == 24 && sizeof(AudioBusBuffers) == 24 && sizeof(ProcessData) == 80 && sizeof(PClassInfo) == 116 && sizeof(PClassInfo2) == 440 && sizeof(BusInfo) == 276);
+static_assert(sizeof(Event) == 48 && sizeof(ProcessSetup) == 24 && sizeof(AudioBusBuffers) == 24 && sizeof(ProcessData) == 80 && sizeof(PClassInfo) == 116 && sizeof(PClassInfo2) == 440 && sizeof(BusInfo) == 276);
 }

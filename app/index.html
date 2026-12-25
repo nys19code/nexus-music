@@ -18,16 +18,12 @@
     </span>
   </div>
   <div class="transport">
-    <div class="bascule" role="radiogroup" aria-label="Ce que joue le bouton lecture">
-      <button role="radio" data-mode="motif" data-aide="Joue en boucle le motif ouvert (L pour changer)">Motif</button>
-      <button role="radio" data-mode="morceau" data-aide="Joue toute la playlist (L pour changer)">Morceau</button>
-    </div>
     <button id="stop" class="rond" data-aide="Arrêter et revenir au début"><svg class="ic plein"><use href="#i-stop"/></svg></button>
-    <button id="lecture" aria-label="Lecture" data-aide="Lecture ou pause (Espace)"><svg class="ic plein"><use href="#i-lecture"/></svg></button>
+    <button id="lecture" aria-label="Lecture" data-aide="Lire le morceau : toute la playlist (Espace)"><svg class="ic plein"><use href="#i-lecture"/></svg></button>
     <button id="enregistrer" aria-pressed="false" aria-label="Enregistrer une prise"><i></i></button>
-    <div class="position" data-aide="Mesure . temps . pas"><b id="ou">1.1.1</b><span id="chrono">0:00</span></div>
+    <div class="position" data-aide="Minutes : secondes. En petit : mesure . temps . pas"><b id="chrono">0:00</b><span id="ou">1.1.1</span></div>
     <label class="tempo" data-aide="Tempo : glisse vers le haut ou le bas, utilise la molette, ou tape un nombre"><input id="tempo" inputmode="decimal" aria-label="Tempo" maxlength="6"><span>BPM</span></label>
-    <button id="metronome" class="rond" aria-pressed="false" data-aide="Métronome"><svg class="ic"><use href="#i-metronome"/></svg></button>
+    <span class="metro"><button id="metronome" class="rond" aria-pressed="false" data-aide="Métronome : clic pendant la lecture"><svg class="ic"><use href="#i-metronome"/></svg></button><button id="reglages-metronome" class="rond" aria-haspopup="dialog" data-aide="Régler le métronome"><svg class="ic pt"><use href="#i-bas"/></svg></button></span>
     <button id="boucle" class="rond" aria-pressed="false" data-aide="Répéter un passage de la playlist : règle-le avec la bande au-dessus des mesures"><svg class="ic"><use href="#i-boucle"/></svg></button>
   </div>
   <div class="droite">
@@ -65,6 +61,7 @@
     <div class="outils">
       <h2 id="titre-rack" data-aide="Glisser : déplacer le panneau, vers un bord pour l’y accrocher · Double-clic : le remettre à sa place">Channel rack</h2>
       <div class="suite outils-motif">
+        <button data-motif="lire" class="rond lire-motif" aria-label="Lire le motif" data-aide="Lire ce motif seul, en boucle (Espace quand ce panneau est actif)"><svg class="ic plein"><use href="#i-lecture"/></svg></button>
         <button data-motif="choix" class="choix-motif" aria-haspopup="menu" data-aide="Motif ouvert dans l’éditeur"><i></i><span></span><svg class="ic pt"><use href="#i-bas"/></svg></button>
         <span class="pas-a-pas" data-aide="Longueur du motif"><button data-motif="moins" class="rond" aria-label="Raccourcir"><svg class="ic"><use href="#i-moins"/></svg></button><b data-motif="nombre">1 mesure</b><button data-motif="plus" class="rond" aria-label="Allonger"><svg class="ic"><use href="#i-plus"/></svg></button></span>
       </div>
@@ -81,6 +78,7 @@
     <div class="outils">
       <h2 id="titre-piano" data-aide="Glisser : déplacer le panneau, vers un bord pour l’y accrocher · Double-clic : le remettre à sa place">Piano roll</h2>
       <div class="suite outils-motif">
+        <button data-motif="lire" class="rond lire-motif" aria-label="Lire le motif" data-aide="Lire ce motif seul, en boucle (Espace quand ce panneau est actif)"><svg class="ic plein"><use href="#i-lecture"/></svg></button>
         <button data-motif="choix" class="choix-motif" aria-haspopup="menu" data-aide="Motif ouvert dans l’éditeur"><i></i><span></span><svg class="ic pt"><use href="#i-bas"/></svg></button>
         <span class="pas-a-pas" data-aide="Longueur du motif"><button data-motif="moins" class="rond" aria-label="Raccourcir"><svg class="ic"><use href="#i-moins"/></svg></button><b data-motif="nombre">1 mesure</b><button data-motif="plus" class="rond" aria-label="Allonger"><svg class="ic"><use href="#i-plus"/></svg></button></span>
       </div>
@@ -135,11 +133,15 @@
     <div id="instrument">
       <div id="reglages-instrument"></div>
       <div id="synthe" hidden></div>
-      <div class="barre-clavier"><button id="enregistrer-notes" class="petit" aria-pressed="false" data-aide="Enregistre ce que tu joues et le pose dans la playlist"><i></i><span>Enregistrer</span></button>
+      <div class="barre-clavier"><button id="enregistrer-notes" class="petit" aria-pressed="false" data-aide="Enregistre ce que tu joues et le pose dans la playlist"><i></i><span>Enregistrer (prise)</span></button>
         <label class="choix" data-aide="Cale les notes jouées sur la grille quand l’enregistrement se termine">Caler <select id="calage-notes"></select></label><span id="etat-midi"></span><span class="pousse"></span>
         <span class="pas-a-pas" data-aide="Monter ou descendre d’une octave (flèches gauche et droite)"><button class="rond" data-octave="-1" aria-label="Octave du dessous"><svg class="ic"><use href="#i-moins"/></svg></button><b id="octave-clavier"></b><button class="rond" data-octave="1" aria-label="Octave du dessus"><svg class="ic"><use href="#i-plus"/></svg></button></span></div>
       <div id="clavier" role="group" aria-label="Clavier de l’instrument"></div>
     </div>
+  </section>
+  <section id="panneau-paroles" class="panneau mobile" data-zone="paroles" aria-labelledby="titre-paroles" hidden>
+    <div class="outils"><h2 id="titre-paroles" data-aide="Glisser : déplacer le panneau, vers un bord pour l’y accrocher · Double-clic : le remettre à sa place">Paroles</h2><span class="commandes"><button class="rond agrandir" aria-pressed="false" data-aide="Agrandir ou réduire ce panneau"><svg class="ic"><use href="#i-agrandir"/></svg></button><button class="rond fermer" data-aide="Fermer ce panneau"><svg class="ic"><use href="#i-fermer"/></svg></button></span><div id="couleurs-rimes" role="group" aria-label="Surligner"></div></div>
+    <div id="feuille"><div class="page"><div id="rimes" aria-hidden="true"></div><textarea id="texte-paroles" maxlength="100000" spellcheck="false" autocomplete="off" placeholder="Écris tes paroles ici" aria-label="Paroles"></textarea></div></div>
   </section>
   <div id="bord" hidden></div>
 </main>
@@ -153,6 +155,8 @@
     <button class="onglet" data-onglet="biblio" data-aide="Tous les sons, intégrés et de ton ordinateur (F8)"><svg class="ic"><use href="#i-biblio"/></svg><span>Bibliothèque</span></button>
     <button class="onglet" data-onglet="plugins" data-aide="Les effets à glisser sur une piste (F10)"><svg class="ic"><use href="#i-plugins"/></svg><span>Plugins</span></button>
     <button class="onglet" data-onglet="instruments" data-aide="Pianos, guitares, cordes, synthés… (F12)"><svg class="ic"><use href="#i-clavier"/></svg><span>Instruments</span></button>
+    <i class="trait"></i>
+    <button class="onglet" data-onglet="paroles" data-aide="Écrire le texte et surligner les rimes (F4)"><svg class="ic"><use href="#i-paroles"/></svg><span>Paroles</span></button>
   </nav>
   <span id="aide"></span>
 </footer>
@@ -185,6 +189,7 @@
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="14" rx="2.400"/><circle cx="8.800" cy="9.800" r="1.500"/><path d="m4 16.500 4.700-4.200 3.600 3.300 3-2.600 5 4.300"/></symbol>
   <symbol id="i-tout" viewBox="0 0 24 24"><path d="M3 6v12M21 6v12M7 12h10M9.500 9l-3 3 3 3M14.500 9l3 3-3 3"/></symbol>
   <symbol id="i-haut" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+  <symbol id="i-paroles" viewBox="0 0 24 24"><path d="M4 6h16M4 11h10M4 16h13M4 21h7"/></symbol>
   <symbol id="i-biblio" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M14.500 4.600 19.500 19.400"/></symbol>
   <symbol id="i-dossier" viewBox="0 0 24 24"><path d="M3.500 18V6.500a1 1 0 0 1 1-1h4.700l2.300 2.500h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1Z"/></symbol>
   <symbol id="i-coche" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>

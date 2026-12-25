@@ -1,4 +1,4 @@
-// Effets VST3 : ceux livrés avec Nexus Music, ceux du dossier personnel et ceux déjà installés sur l'ordinateur. Les trouver, en importer, montrer leur image, et relier chacun à la page.
+// Plugins VST3 : ceux livrés avec Nexus Music, ceux du dossier personnel et ceux déjà installés sur l'ordinateur. Les trouver, dire lesquels sont des instruments, en importer, montrer leur image, et relier chacun à la page.
 const { app, ipcMain, utilityProcess, nativeImage } = require('electron');
 const fs = require('fs/promises'), os = require('os'), path = require('path'), { createHash } = require('crypto'), { spawn } = require('child_process'), { ARCHIVE, deballer } = require('./archive.cjs');
 
@@ -47,10 +47,28 @@ module.exports = function installerEffets({ fenetre, essai, perso, dialog, image
       if (!VST3.test(e.name)) continue; const chemin = path.join(fournis, e.name), fichier = await binaire(chemin), nom = e.name.slice(0, -5); if (!(await existe(fichier))) continue; const deja = [...trouves.values()].find((x) => x.nom.toLowerCase() === nom.toLowerCase());
       if (!deja) trouves.set(e.name, { cle: e.name, nom, dossier: '', origine: 'fourni', chemin, fichier }); else if (deja.origine === 'systeme' && await version(fichier) > await version(deja.fichier)) Object.assign(deja, { chemin, fichier });
     }
-    connus = trouves; return [...trouves.values()].map(({ cle, nom, dossier: d, origine }) => ({ cle, nom, dossier: d, origine }));
+    connus = trouves; await lireGenres(); for (const p of trouves.values()) p.genre = genres.get(await empreinte(p.fichier).catch(() => '')); return [...trouves.values()].map(({ cle, nom, dossier: d, origine, genre }) => ({ cle, nom: genre?.instrument && genre.nom ? genre.nom : nom, dossier: d, origine, instrument: genre ? genre.instrument : null }));
   }
   const trouver = async (cle) => { if (!connus.has(cle)) await chercher(); const nom = String(cle).toLowerCase().split('/').pop(); return connus.get(cle) ?? [...connus.values()].find((x) => x.cle.toLowerCase().split('/').pop() === nom); };
   const liste = async () => ({ plugins: await chercher(), pret: await existe(hote) }); ipcMain.handle('effets:lire', liste);
+
+  /* ---------- instrument ou effet ---------- */
+  /** Un fichier et sa date : ce que l'on sait d'un plugin ne vaut plus s'il change. */
+  const empreinte = async (f) => { const s = await fs.stat(f); return createHash('sha1').update(`${f.toLowerCase()}|${s.size}|${s.mtimeMs}`).digest('hex'); };
+  const genres = new Map(), carnet = () => path.join(images(), 'genres.json'); let genresLus = false, classement = null;
+  async function lireGenres() { if (genresLus) return; genresLus = true; try { for (const [e, g] of Object.entries(JSON.parse(await fs.readFile(carnet(), 'utf8')))) if (typeof g?.instrument === 'boolean') genres.set(e, { instrument: g.instrument, nom: typeof g.nom === 'string' ? g.nom.slice(0, 60) : '' }); } catch { /* rien de noté */ } }
+  /** Demande au plugin ce qu'il est, sans l'ouvrir. S'il ne répond pas, on le tient pour un effet. */
+  const demander = async (f) => { const [programme, ...avant] = await lanceur(f); return new Promise((ok) => {
+    const p = spawn(programme, [...avant, f, '48000', '512', String(process.pid), 'Nexus Music', '0', 'genre'], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }), recu = [], garde = setTimeout(() => p.kill(), 20000); p.stdout.on('data', (d) => recu.push(d)); p.on('error', () => { clearTimeout(garde); ok(null); });
+    p.on('close', () => { clearTimeout(garde); const b = Buffer.concat(recu); try { const n = b.readUInt32LE(0), r = b[4] === 75 ? JSON.parse(b.subarray(5, 4 + n).toString()) : null; ok({ instrument: !!r?.instrument, nom: String(r?.nom ?? '').trim().slice(0, 60) }); } catch { ok({ instrument: false, nom: '' }); } });
+  }); };
+  /** Classe les plugins que l'on ne connaît pas encore, trois à la fois, une fois pour toutes. */
+  async function classer() {
+    if (!(await existe(hote))) return liste(); await chercher(); const file = [...connus.values()].filter((p) => !p.genre); let neufs = 0;
+    await Promise.all([1, 2, 3].map(async () => { for (let p; (p = file.shift());) try { const e = await empreinte(p.fichier), g = await demander(p.fichier); if (g) { genres.set(e, g); neufs++; } } catch (e) { console.info(e.message); } }));
+    if (neufs) { await fs.mkdir(images(), { recursive: true }); await fs.writeFile(carnet(), JSON.stringify(Object.fromEntries(genres))).catch((e) => console.info(e.message)); } return liste();
+  }
+  const classerUneFois = () => (classement ??= classer().finally(() => { classement = null; })); ipcMain.handle('effets:classer', classerUneFois);
 
   /* ---------- l'image d'un plugin ---------- */
   let file = Promise.resolve();
@@ -61,7 +79,7 @@ module.exports = function installerEffets({ fenetre, essai, perso, dialog, image
   });
   /** L'image est faite une fois, puis gardée tant que le plugin ne change pas. */
   async function portrait(p) {
-    const s = await fs.stat(p.fichier), f = path.join(images(), `${createHash('sha1').update(`${p.fichier.toLowerCase()}|${s.size}|${s.mtimeMs}`).digest('hex')}.png`), garde = await fs.readFile(f).catch(() => null); if (garde) return { image: garde.length ? garde : null, refus: '' };
+    const f = path.join(images(), `${await empreinte(p.fichier)}.png`), garde = await fs.readFile(f).catch(() => null); if (garde) return { image: garde.length ? garde : null, refus: '' };
     const r = await (file = file.catch(() => {}).then(async () => photographier(p.fichier, await lanceur(p.fichier)))); await fs.mkdir(images(), { recursive: true }); await fs.writeFile(f, r.image ?? ''); return r; // vide : pas d'image possible, on ne réessaie pas à chaque fois
   }
   ipcMain.handle('effets:image', async (_, cle) => { const p = await trouver(cle); return p ? (await portrait(p).catch((e) => { console.info(e.message); return {}; })).image ?? null : null; });
@@ -81,11 +99,11 @@ module.exports = function installerEffets({ fenetre, essai, perso, dialog, image
       for (const f of l) {
         const nom = path.basename(f), b = await binaire(f), cible = path.join(perso.dossier('plugins'), nom), neuf = `${cible}.tmp`; if (!(await existe(b))) { refus.add('mac'); continue; } if (!(await convient(await puces(b)))) { refus.add('bits'); continue; } if (path.resolve(f).toLowerCase() === cible.toLowerCase()) { noms.push(nom); continue; }
         await fs.rm(neuf, { recursive: true, force: true }); await fs.cp(f, neuf, { recursive: true, verbatimSymlinks: true });
-        const dedans = (await dossier(neuf)) ? path.join(neuf, path.relative(f, b)) : neuf, p = await photographier(dedans, await lanceur(dedans)); if (p.refus) { await fs.rm(neuf, { recursive: true, force: true }); refus.add(p.refus === 'instrument' ? 'instrument' : 'casse'); continue; }
+        const dedans = (await dossier(neuf)) ? path.join(neuf, path.relative(f, b)) : neuf, p = await photographier(dedans, await lanceur(dedans)); if (p.refus) { await fs.rm(neuf, { recursive: true, force: true }); refus.add('casse'); continue; }
         try { await fs.rm(cible, { recursive: true, force: true }); await fs.rename(neuf, cible); } catch (e) { await fs.rm(neuf, { recursive: true, force: true }).catch(() => {}); if (!/EBUSY|EPERM|EACCES/.test(e.code)) throw e; refus.add('ouvert'); continue; }
-        const vrai = await binaire(cible), s = await fs.stat(vrai); if (p.image) { await fs.mkdir(images(), { recursive: true }); await fs.writeFile(path.join(images(), `${createHash('sha1').update(`${vrai.toLowerCase()}|${s.size}|${s.mtimeMs}`).digest('hex')}.png`), p.image); } noms.push(nom);
+        if (p.image) { await fs.mkdir(images(), { recursive: true }); await fs.writeFile(path.join(images(), `${await empreinte(await binaire(cible))}.png`), p.image); } noms.push(nom);
       }
-      return noms.length ? { ajoutes: noms, refus: [...refus], ...(await liste()) } : { erreur: [...refus][0] ?? 'aucun' };
+      return noms.length ? { ajoutes: noms, refus: [...refus], ...(await classer()) } : { erreur: [...refus][0] ?? 'aucun' };
     } catch (e) { console.info(e); return { erreur: /mot de passe/.test(e.message) ? 'protege' : /lourde/.test(e.message) ? 'lourd' : e.code === 'ENOSPC' ? 'place' : 'illisible' }; } finally { await fs.rm(tmp, { recursive: true, force: true, maxRetries: 3 }).catch(() => {}); }
   }
   ipcMain.handle('effets:importer', async (_, { titre, genre, dossier: d }) => { const r = await dialog.showOpenDialog(fenetre(), { title: String(titre), properties: d ? ['openDirectory'] : MAC ? ['openFile', 'openDirectory'] : ['openFile'], ...(d ? {} : { filters: [{ name: String(genre), extensions: ['vst3', 'zip', 'rar', '7z'] }] }) }); return r.canceled || !r.filePaths[0] ? null : importerPlugin(r.filePaths[0]); });

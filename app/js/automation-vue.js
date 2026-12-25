@@ -1,10 +1,11 @@
 // Clic droit sur un bouton : « Créer une automation ». La courbe se pose dans la playlist, et le bouton la suit pendant la lecture.
-import { etat, quand, valider, identifiant, finMorceau, nouvellePiste, pisteParId, COULEURS, MESURE } from './modele.js';
+import { etat, quand, valider, identifiant, finMorceau, nouvellePiste, pisteParId, pluginsDuProjet, COULEURS, MESURE } from './modele.js';
 import { cibleExiste, courseDe, lireCible, reglageMain } from './automation.js';
 import { depuis } from './synthe.js';
 import { dire } from './page-synthe.js';
 import { BOUTONS } from './instruments.js';
 import { $$, automates, avis, menu, souris } from './ui.js';
+import { decibels } from './decibels.js';
 import { t } from './langue.js';
 
 let moteur, playlist, actions, posees = new Set(), bougeait = false, tour = 0;
@@ -12,13 +13,13 @@ const pourcent = (v) => t('{n} %', { n: Math.round(v * 100) }), cote = (v) => (M
 
 /** Ce que vaut un bouton à une hauteur de la courbe, dit comme sur le bouton lui-même. */
 export function texteAuto(cible, v) {
-  const { id, champ } = lireCible(cible), c = courseDe(cible); if (!c) return pourcent(v); const x = c[0] + v * (c[1] - c[0]), [g, n] = champ.split('.');
-  if (champ === 'pan') return cote(x); if (g === 's') return dire(n, depuis(n, x), etat.projet.canaux.find((y) => y.id === id)); if (g === 'm') return `${x > 0 ? '+' : ''}${pourcent(x)}`; if (g === 'r') return BOUTONS.find(([y]) => y === n)?.[2](n === 'octave' ? Math.round(x) : x) ?? pourcent(x); return pourcent(x);
+  const { genre, id, champ } = lireCible(cible), c = courseDe(cible); if (!c) return pourcent(v); const x = c[0] + v * (c[1] - c[0]), [g, n] = champ.split('.');
+  if (champ === 'volume') return decibels(x, genre === 'maitre' ? .8 : 1); if (champ === 'pan') return cote(x); if (g === 's') return dire(n, depuis(n, x), etat.projet.canaux.find((y) => y.id === id)); if (g === 'm') return `${x > 0 ? '+' : ''}${pourcent(x)}`; if (g === 'r') return BOUTONS.find(([y]) => y === n)?.[2](n === 'octave' ? Math.round(x) : x) ?? pourcent(x); return pourcent(x);
 }
 const clipDe = (cible) => etat.projet.clips.find((c) => c.auto === cible);
 /** Pose une courbe à plat, au réglage actuel du bouton, sur une piste libre et sur toute la longueur du morceau. */
 export function creerAutomation(cible, bouton, v = reglageMain(cible)) {
-  const p = etat.projet; if (v == null || !cibleExiste(cible)) return null; const { genre, id } = lireCible(cible), canal = p.canaux.find((x) => x.id === id), effet = p.pistes.flatMap((x) => x.effets).find((x) => x.id === id);
+  const p = etat.projet; if (v == null || !cibleExiste(cible)) return null; const { genre, id } = lireCible(cible), canal = p.canaux.find((x) => x.id === id), effet = pluginsDuProjet(p).find((x) => x.e.id === id)?.e;
   const prises = new Set(p.clips.map((c) => c.piste)), libre = (x) => !prises.has(x.id) && !x.muet && !x.effets.length, derniere = p.pistes.findLastIndex((x) => prises.has(x.id)); let piste = p.pistes.find((x, i) => i > derniere && libre(x)) ?? p.pistes.find(libre); if (!piste) p.pistes.push(piste = nouvellePiste(p.pistes.length + 1));
   const sons = p.clips.some((c) => !c.auto), d = sons ? finMorceau() : 4 * MESURE, w = Math.round(v * 1e4) / 1e4, nom = t('{nom} – {bouton}', { nom: genre === 'maitre' ? t('Master') : canal?.nom ?? effet?.nom ?? pisteParId(id)?.nom, bouton }).slice(0, 60);
   const c = { id: identifiant(), auto: cible, nom, couleur: canal?.couleur ?? COULEURS[genre === 'effet' ? 7 : genre === 'maitre' ? 6 : 5], piste: piste.id, t: 0, d, o: 0, pts: [{ t: 0, v: w }, { t: d, v: w }], ...(genre === 'effet' ? { b: v } : {}) };

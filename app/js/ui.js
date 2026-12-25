@@ -29,6 +29,8 @@ function montrer(boite, ancre) {
   boite.style.left = `${borne(r.left, 8, innerWidth - b.width - 8)}px`; boite.style.top = `${y}px`;
   ouvert = { boite, ancre }; ancre.setAttribute?.('aria-expanded', 'true'); cacherBulle();
 }
+// Échap ferme ce qui est ouvert, même si le clavier est resté ailleurs.
+addEventListener('keydown', (e) => { if (e.key !== 'Escape' || !ouvert || ouvert.boite.contains(e.target)) return; etouffer(e); ouvert.boite.echap?.(); fermerMenu(true); }, true);
 /** Ancre à la place de la souris, pour un clic droit. */
 export const souris = (e) => { const r = { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY - 4 }; return { getBoundingClientRect: () => r }; };
 /** Petite fenêtre de réglages accrochée à un bouton ou à la souris. */
@@ -111,8 +113,8 @@ export function dialogue(titre, texte, boutons) {
   });
 }
 /** Remplace un texte par un champ le temps de le renommer. */
-export function renommer(cible, valeur, finir) {
-  const i = creer('input', { class: 'renommer', maxlength: 60, 'aria-label': t('Nouveau nom') }); i.value = valeur; let fait = false;
+export function renommer(cible, valeur, finir, nom = t('Nouveau nom')) {
+  const i = creer('input', { class: 'renommer', maxlength: 60, 'aria-label': nom }); i.value = valeur; let fait = false;
   const fin = (garder) => { if (fait) return; fait = true; const v = i.value.trim(); i.replaceWith(cible); if (garder && v && v !== valeur) finir(v); };
   cible.replaceWith(i); i.focus(); i.select();
   i.addEventListener('blur', () => fin(true)); for (const t of ['pointerdown', 'click', 'dblclick']) i.addEventListener(t, (e) => e.stopPropagation());

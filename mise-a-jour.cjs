@@ -8,6 +8,14 @@ const plusRecente = (a, b) => { const [x, y] = [a, b].map((v) => v.split('.').ma
 const faute = (code, detail = code) => Object.assign(new Error(detail), { maj: code });
 const lancer = (f, ...args) => new Promise((ok, non) => { const p = spawn(f, args, { stdio: ['ignore', 'ignore', 'pipe'] }); let dit = ''; p.stderr.on('data', (d) => { dit += d; }); p.on('error', non); p.on('close', (c) => (c ? non(new Error(`${path.basename(f)} : sortie ${c}, ${dit.slice(0, 300)}`)) : ok())); });
 
+/** Sur un Mac qui refuse le remplacement : titre et explication, dans chaque langue. */
+const A_LA_MAIN = {
+  fr: ['Encore un geste pour finir la mise à jour', 'Ce Mac ne laisse pas Nexus Music se remplacer tout seul. Dans la fenêtre qui va s’ouvrir, glisse Nexus Music dans Applications, puis choisis « Remplacer ».'],
+  en: ['One more step to finish the update', 'This Mac does not let Nexus Music replace itself. In the window that is about to open, drag Nexus Music to Applications, then choose “Replace”.'],
+  ja: ['アップデートを完了するにはもう一手間必要です', 'このMacではNexus Musicが自動で置き換わりません。次に開くウィンドウで、Nexus Musicを「アプリケーション」にドラッグし、「置き換える」を選んでください。'],
+  nl: ['Nog één stap om de update af te ronden', 'Deze Mac laat Nexus Music zichzelf niet vervangen. Sleep in het venster dat zo opent Nexus Music naar Programma’s en kies dan “Vervang”.'],
+};
+
 module.exports = function misesAJour({ ipcMain, fenetre, essai, dossier }) {
   const site = essai ? process.env.NEXUS_MUSIC_MAJ : null;  // les essais ont leur propre page, sur cet ordinateur
   let choisie = null, prete = null, arret = null, partir = false;
@@ -55,7 +63,7 @@ module.exports = function misesAJour({ ipcMain, fenetre, essai, dossier }) {
     if (!MAC) return suite(prete.fichier, ['/mise-a-jour', `/dossier=${path.dirname(process.execPath)}`, `/langue=${langue}`], os.tmpdir());
     const { actuelle, neuve, atelier, image } = prete, ancienne = path.join(atelier, 'ancienne.app');
     try { renameSync(actuelle, ancienne); try { renameSync(neuve, actuelle); } catch (e) { renameSync(ancienne, actuelle); throw e; } } catch (e) {
-      console.info(e.message); const fr = langue === 'fr'; dialog.showMessageBoxSync({ type: 'info', message: fr ? 'Encore un geste pour finir la mise à jour' : 'One more step to finish the update', detail: fr ? 'Ce Mac ne laisse pas Nexus Music se remplacer tout seul. Dans la fenêtre qui va s’ouvrir, glisse Nexus Music dans Applications, puis choisis « Remplacer ».' : 'This Mac does not let Nexus Music replace itself. In the window that is about to open, drag Nexus Music to Applications, then choose “Replace”.' });
+      console.info(e.message); const [message, detail] = A_LA_MAIN[langue]; dialog.showMessageBoxSync({ type: 'info', message, detail });
       return suite('/bin/sh', ['-c', '/usr/bin/open "$1"; /bin/rm -rf "$2"', 'nexus', image, atelier], '/');
     }
     suite('/bin/sh', ['-c', 'n=0; while kill -0 "$1" 2>/dev/null && [ $n -lt 150 ]; do sleep .2; n=$((n+1)); done; /usr/bin/open "$2"; /bin/rm -rf "$3"', 'nexus', String(process.pid), actuelle, atelier], '/'); // il attend la fin de celle-ci, rouvre la nouvelle, efface l'ancienne, et s'arrête
@@ -65,5 +73,5 @@ module.exports = function misesAJour({ ipcMain, fenetre, essai, dossier }) {
   const repondre = (faire) => async (...a) => { try { return (await faire(...a)) ?? {}; } catch (e) { console.info('Mise à jour :', e.message); return { installee: INSTALLEE, erreur: e.maj ?? (e.code === 'ENOSPC' ? 'place' : 'reseau') }; } };
   ipcMain.handle('maj:chercher', repondre(chercher)); ipcMain.handle('maj:installer', repondre((e) => { let dernier = -1; return installer((x) => { const k = Math.floor(x * 100); if (k !== dernier && !e.sender.isDestroyed()) { dernier = k; e.sender.send('maj:avance', k / 100); } }); }));
   ipcMain.on('maj:annuler', () => arret?.abort()); ipcMain.on('maj:page', () => { if (!essai) shell.openExternal(PAGE); });
-  ipcMain.on('maj:relancer', (_, l) => { if (!prete) return; langue = l === 'en' ? 'en' : 'fr'; partir = true; fenetre()?.close(); }); ipcMain.on('fermeture:reponse', (_, oui) => { if (!oui) partir = false; }); // l'utilisateur a préféré rester
+  ipcMain.on('maj:relancer', (_, l) => { if (!prete) return; langue = l in A_LA_MAIN ? l : 'en'; partir = true; fenetre()?.close(); }); ipcMain.on('fermeture:reponse', (_, oui) => { if (!oui) partir = false; }); // l'utilisateur a préféré rester
 };

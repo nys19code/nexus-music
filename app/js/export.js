@@ -7,6 +7,7 @@ import { preferences, garderPreferences } from './preferences.js';
 import { $, avis, creer } from './ui.js';
 import { t, nombre } from './langue.js';
 import { MAC } from './systeme.js';
+import { enTemps } from './temps.js';
 
 const PAQUET = 8192, AVANT = .5, QUEUE = 12, SILENCE = 3e-5; // échantillons calculés à la fois ; secondes avant le début (retirées ensuite) et laissées à la fin pour les échos
 export class Annule extends Error {}
@@ -14,6 +15,7 @@ export class Annule extends Error {}
 class Rendu extends Moteur {
   get mode() { return 'morceau'; }
   get attenteMax() { return 12; }
+  get toutCalculer() { return true; }
   bornes() { return this.zone; }
 }
 /** Calcule un passage du morceau. `suivre(part)` dit où on en est, de 0 à 1 ; `arret.demande` l'interrompt. */
@@ -21,7 +23,7 @@ export async function calculer(zone, debit, suivre = () => {}, arret = {}) {
   const verifier = () => { if (arret.demande) throw new Annule(); }, v = vitesse(), utile = Math.round((zone.fin - zone.debut) / v * debit), effets = await copierEffets(debit, PAQUET, verifier);
   try {
     verifier(); const queue = zone.boucle ? 0 : Math.round(QUEUE * debit), depart = Math.round(AVANT * debit) + effets.attente + Math.floor(.006 * debit); // le limiteur retient le son 6 ms
-    const total = Math.ceil((depart + utile + queue) / 128) * 128, ctx = new OfflineAudioContext(2, total, debit), m = new Rendu(ctx); m.zone = zone; await effets.brancher(ctx, { temps: AVANT, noire: zone.debut / 96 }); m.effetsDe = effets.de; m.brancherPistes();
+    const total = Math.ceil((depart + utile + queue) / 128) * 128, ctx = new OfflineAudioContext(2, total, debit), m = new Rendu(ctx); m.zone = zone; await effets.brancher(ctx, { temps: AVANT, noire: zone.debut / 96 }); m.effetsDe = m.effetsDuCanal = effets.de; m.instrumentDe = effets.instrument; m.brancherPistes();
     m.ancres = [{ temps: AVANT, tick: zone.debut, vitesse: v }]; m.tete = zone.debut; m.programmer(zone.debut, zone.debut, true); m.lancerAudio(zone.debut, zone.debut, true);
     const avancer = (temps) => { const a = Math.min(zone.fin, zone.debut + (temps + PAQUET / debit + .15 - AVANT) * v); if (a > m.tete) { m.programmer(m.tete, a); m.tete = a; } }; avancer(0);
     const rendu = await new Promise((ok, non) => {
@@ -37,7 +39,7 @@ export async function calculer(zone, debit, suivre = () => {}, arret = {}) {
 }
 
 /* ---------- la fenêtre ---------- */
-const temps = (s) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`, taille = (o) => t('{n} Mo', { n: nombre(o < 1e7 ? Math.max(.1, Math.round(o / 1e5) / 10) : Math.round(o / 1e6)) });
+const temps = (s) => enTemps(Math.round(s)), taille = (o) => t('{n} Mo', { n: nombre(o < 1e7 ? Math.max(.1, Math.round(o / 1e5) / 10) : Math.round(o / 1e6)) });
 export async function ouvrirExport(moteur, terminer) {
   if ($('dialog[open]')) return; await terminer(); if (moteur.enLecture) moteur.arreter(); $('#lecture').blur();
   if (!etat.projet.clips.some((c) => !c.auto)) return void avis(t('La playlist est vide : pose d’abord un motif ou un son.')); if (!window.pont) return void avis(t('L’enregistrement marche dans l’application Windows.'));

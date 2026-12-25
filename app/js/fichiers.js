@@ -1,5 +1,5 @@
 // Projets, sons importés et sauvegarde automatique.
-import { etat, echantillons, reglagesEffets, charger, projetVide, nouveauCanal, changerSon, valider, signaler, nommer } from './modele.js';
+import { etat, echantillons, reglagesEffets, pluginsDuProjet, charger, projetVide, nouveauCanal, changerSon, valider, signaler, nommer } from './modele.js';
 import { avis, dialogue } from './ui.js';
 import { sonParId } from './sons.js';
 import { instrumentsDuProjet, sonsDesInstruments, reprendreInstruments } from './instruments-perso.js';
@@ -9,8 +9,8 @@ import { t } from './langue.js';
 
 const { pont } = window, TAILLE_MAX = 80 * 1024 * 1024;
 const cles = () => [...new Set([...etat.projet.canaux.map((c) => c.son), ...etat.projet.clips.map((c) => c.audio ?? ''), ...sonsDesInstruments()].filter((s) => s.startsWith('fichier:')))];
-/** Les réglages des plugins posés sur les pistes, à garder avec le projet. */
-const effets = () => Object.fromEntries(etat.projet.pistes.flatMap((p) => p.effets).filter((e) => reglagesEffets.has(e.id)).map((e) => [e.id, reglagesEffets.get(e.id)]));
+/** Les réglages des plugins du projet, à garder avec lui. */
+const effets = () => Object.fromEntries(pluginsDuProjet().map((x) => x.e).filter((e) => reglagesEffets.has(e.id)).map((e) => [e.id, reglagesEffets.get(e.id)]));
 function reprendreEffets(l) { reglagesEffets.clear(); for (const [id, r] of Object.entries(l ?? {})) if (/^[\w-]{1,64}$/.test(id) && typeof r === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(r)) reglagesEffets.set(id, r); }
 let contexte, avantFermer, attente = 0, ferme = false, occupe = Promise.resolve();
 

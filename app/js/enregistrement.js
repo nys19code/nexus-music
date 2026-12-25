@@ -2,20 +2,20 @@
 import { etat, quand, valider, signaler, nouvellePiste, nouveauMotif, nouveauClipAudio, degager, identifiant, vitesse, arrondi, motifParId, MESURE, MESURES_MAX } from './modele.js';
 import { preferences, garderPreferences } from './preferences.js';
 import { $, avis, menu, souris } from './ui.js';
-import { t } from './langue.js';
+import { t, numero } from './langue.js';
 import { ouvrirMicro } from './parametres.js';
 import { poserPrise } from './fichiers.js';
 import { prise as branche, jeu } from './jeu.js';
 
 export const RECUL = 3; // secondes
-const NOM_LIBRE = /^(?:Piste|Track) \d+$/;
+const nomLibre = (nom) => !!numero(nom, 'Piste {n}');
 let moteur, playlist, actions, e = null, modules = new WeakSet();
 export const enregistre = () => !!e;
 /** Ce que l'on prend : le micro, les notes jouées, ou les deux. Sans choix : les notes si la page d'un instrument est ouverte, sinon le micro. */
 export const sorte = () => (preferences.prise !== 'auto' ? preferences.prise : jeu.canal ? 'notes' : 'micro');
 
 /** La piste qui recevra la prise : celle qu'on a choisie, sinon la première qui est libre. */
-function pisteLibre() { const p = etat.projet; let x = p.pistes.find((y) => y.id === playlist.pisteChoisie) ?? p.pistes.find((y) => !y.muet && NOM_LIBRE.test(y.nom) && !p.clips.some((c) => c.piste === y.id)); if (!x) p.pistes.push(x = nouvellePiste(p.pistes.length + 1)); return x; }
+function pisteLibre() { const p = etat.projet; let x = p.pistes.find((y) => y.id === playlist.pisteChoisie) ?? p.pistes.find((y) => !y.muet && nomLibre(y.nom) && !p.clips.some((c) => c.piste === y.id)); if (!x) p.pistes.push(x = nouvellePiste(p.pistes.length + 1)); return x; }
 
 export async function commencer(quoi = sorte()) {
   if (e) return; const ctx = moteur.ctx, micro = quoi !== 'notes', x = e = { micro, notes: [], blocs: [], quoi }; afficher();
@@ -27,10 +27,11 @@ export async function commencer(quoi = sorte()) {
   const depart = Math.max(0, x.t0 - RECUL * v), attente = RECUL - (x.t0 - depart) / v; // au tout début du morceau, on compte dans le silence
   if (micro) {
     x.source = ctx.createMediaStreamSource(x.flux); x.noeud = new AudioWorkletNode(ctx, 'capture', { numberOfInputs: 1, numberOfOutputs: 0 }); x.noeud.port.onmessage = ({ data }) => recevoir(x, data); x.source.connect(x.noeud);
-    const piste = pisteLibre(); x.piste = piste.id; const n = etat.projet.clips.filter((c) => /^(?:Prise|Take) \d+$/.test(c.nom ?? '')).length + 1; x.nom = t('Prise {n}', { n });
+    const piste = pisteLibre(); x.piste = piste.id; const n = etat.projet.clips.filter((c) => numero(c.nom ?? '', 'Prise {n}')).length + 1; x.nom = t('Prise {n}', { n });
     x.latence = x.flux.getAudioTracks()[0].getSettings().latency ?? .01; x.flux.getAudioTracks()[0].addEventListener('ended', () => { if (e === x) terminer(); });
   } else { x.piste = pisteLibre().id; x.nom = etat.projet.canaux.find((c) => c.id === jeu.canal)?.nom ?? t('Notes'); }
   signaler('pistes'); moteur.enregistre = true; moteur.position.morceau = depart; moteur.lire({ attente }); x.debut = moteur.instant(x.t0);
+  if (moteur.metronome || preferences.metro.decompte) moteur.battre(x.t0 - RECUL * v, moteur.metronome ? depart : x.t0, (y) => moteur.instant(y) + moteur.compensation); // le décompte, même quand la musique n'a pas encore commencé
   branche.debut = (canal, k, force) => { const note = { canal: canal.id, k, v: force, t: moteur.tick(), d: null }; x.notes.push(note); return note; }; branche.fin = (note) => { if (note) note.d ??= Math.max(1, moteur.tick() - note.t); };
   playlist.prise = { piste: x.piste, t0: x.t0, niveaux: [], parTick: 1 / 6, nom: x.nom }; const y = playlist.y(etat.projet.pistes.findIndex((p) => p.id === x.piste)); if (y < 40 || y > playlist.vue.h - 60) playlist.vue.zone.scrollTop += y - 60;
   actions.transport(); compter(x);
@@ -63,7 +64,7 @@ async function poserMicro(x, o, s, sr) {
   const dernier = x.blocs.at(-1), n = dernier.n + dernier.g.length - x.blocs[0].n, g = new Float32Array(n), d = x.blocs.some((b) => b.d) ? new Float32Array(n) : null; for (const b of x.blocs) { g.set(b.g, b.n - x.blocs[0].n); d?.set(b.d ?? b.g, b.n - x.blocs[0].n); }
   const fort = (l) => { let m = 0; for (const v of l) if (Math.abs(v) > m) m = Math.abs(v); return m; }, pg = fort(g), pd = d ? fort(d) : 0, voies = !d ? [g] : pg < pd * .02 ? [d] : pd < pg * .02 ? [g] : [g, d]; // un micro branché sur une seule voie donne un son au milieu
   const cle = await poserPrise(voies, sr, x.nom), piste = etat.projet.pistes.find((p) => p.id === x.piste) ?? pisteLibre(), duree = Math.min(s, n / sr - o); if (duree < .1) return false;
-  const clip = nouveauClipAudio(cle, x.nom, piste.id, x.t0, duree, { o, couleur: '#D9736A' }); degager(piste.id, clip.t, clip.t + clip.d); if (NOM_LIBRE.test(piste.nom)) piste.nom = t('Voix'); etat.projet.clips.push(clip); playlist.choix = new Set([clip]); valider('pistes', 'playlist'); playlist.etendre();
+  const clip = nouveauClipAudio(cle, x.nom, piste.id, x.t0, duree, { o, couleur: '#D9736A' }); degager(piste.id, clip.t, clip.t + clip.d); if (nomLibre(piste.nom)) piste.nom = t('Voix'); etat.projet.clips.push(clip); playlist.choix = new Set([clip]); valider('pistes', 'playlist'); playlist.etendre();
   if (fort(voies[0]) < .002) avis(t('Prise posée, mais le micro n’a presque rien entendu. Vérifie l’entrée son dans les Paramètres.')); else avis(t('Prise posée dans « {nom} »', { nom: piste.nom })); return true;
 }
 /** Les notes jouées deviennent un motif, posé sur la mesure où elles commencent. */
@@ -76,7 +77,7 @@ function poserNotes(x, aussiMicro) {
     const mesures = Math.min(MESURES_MAX, Math.max(1, Math.ceil((Math.max(...ici.map((n) => n.t + Math.min(n.d, 48))) - base) / MESURE))), m = nouveauMotif(nom, c0.couleur, mesures); for (const n of ici) (m.notes[n.canal] ??= []).push({ t: arrondi(n.t - base), d: Math.max(1, arrondi(n.d)), k: n.k, v: n.v });
     pj.motifs.push(m); const clip = { id: identifiant(), motif: m.id, piste: piste.id, t: base, d: mesures * MESURE, o: 0 }; pj.clips.push(clip); neufs.push(clip);
   }
-  if (NOM_LIBRE.test(piste.nom)) piste.nom = c0.nom; etat.motif = neufs[0].motif; etat.canal = c0.id; playlist.choix = new Set(neufs); valider('pistes', 'motifs', 'motif', 'canal', 'playlist'); playlist.etendre(); avis(t('« {nom} » posé dans la playlist', { nom: motifParId(neufs[0].motif).nom })); return true;
+  if (nomLibre(piste.nom)) piste.nom = c0.nom; etat.motif = neufs[0].motif; etat.canal = c0.id; playlist.choix = new Set(neufs); valider('pistes', 'motifs', 'motif', 'canal', 'playlist'); playlist.etendre(); avis(t('« {nom} » posé dans la playlist', { nom: motifParId(neufs[0].motif).nom })); return true;
 }
 
 function afficher() {

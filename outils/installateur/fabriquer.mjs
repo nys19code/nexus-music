@@ -15,7 +15,7 @@ try {
   fs.writeFileSync(path.join(atelier, 'Installateur.cs'), fs.readFileSync(path.join(ici, 'Installateur.cs'), 'utf8').replace('@VERSION@', version));
   const refs = ['System', 'System.Core', 'System.Drawing', 'System.Windows.Forms', 'Microsoft.CSharp'].map((r) => `/r:${r}.dll`);
   csc('paquet.exe', '/target:exe', 'Paquet.cs', 'Commun.cs');
-  csc('vide.exe', '/target:winexe', `/win32icon:${path.join(racine, 'app', 'logo', 'icone.ico')}`, '/win32manifest:Installateur.manifest', `/resource:${path.join(racine, 'app', 'logo', 'icone.png')},logo.png`, ...refs, path.join(atelier, 'Installateur.cs'), 'Commun.cs');
+  csc('vide.exe', '/target:winexe', `/win32icon:${path.join(racine, 'app', 'logo', 'icone.ico')}`, '/win32manifest:Installateur.manifest', `/resource:${path.join(racine, 'app', 'logo', 'icone.png')},logo.png`, ...refs, path.join(atelier, 'Installateur.cs'), 'Commun.cs', 'Langues.cs');
   fs.mkdirSync(sortie, { recursive: true }); execFileSync(path.join(atelier, 'paquet.exe'), [application, path.join(atelier, 'vide.exe'), path.join(sortie, 'Installer Nexus Music.exe')], { stdio: 'inherit' });
   execFileSync(path.join(atelier, 'paquet.exe'), ['--controler', application, path.join(sortie, 'Installer Nexus Music.exe')], { stdio: 'inherit' });
 } finally { fs.rmSync(atelier, { recursive: true, force: true }); }

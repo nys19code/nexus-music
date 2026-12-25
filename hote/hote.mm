@@ -87,7 +87,7 @@ static void ouvrirEffet(NSString* chemin) {
   NSRange dans = [chemin rangeOfString:@"/Contents/MacOS/" options:NSBackwardsSearch]; if (dans.length) chemin = [chemin substringToIndex:dans.location]; // le programme, ou le plugin entier
   CFBundleRef b = CFBundleCreate(nullptr, (__bridge CFURLRef)[NSURL fileURLWithPath:chemin isDirectory:YES]); CFErrorRef faute = nullptr; if (!b) echouer("ce n'est pas un VST3");
   if (!CFBundleLoadExecutableAndReturnError(b, &faute)) { NSError* e = CFBridgingRelease(faute); echouer(std::string("chargement ") + [NSString stringWithFormat:@"%@", e.userInfo[@"NSDebugDescription"] ?: e.localizedDescription].UTF8String); }
-  if (!horsLigne && !portrait) detourner(); auto init = (bool (*)(CFBundleRef))CFBundleGetFunctionPointerForName(b, CFSTR("bundleEntry")); if (init && !init(b)) echouer("démarrage refusé");
+  if (!horsLigne && !portrait && !classement) detourner(); auto init = (bool (*)(CFBundleRef))CFBundleGetFunctionPointerForName(b, CFSTR("bundleEntry")); if (init && !init(b)) echouer("démarrage refusé");
   auto fabrique = (IPluginFactory * (*)()) CFBundleGetFunctionPointerForName(b, CFSTR("GetPluginFactory")); if (!fabrique) echouer("ce n'est pas un VST3"); preparer(fabrique());
 }
 
@@ -211,8 +211,8 @@ int main(int nb, char** a) {
     // L'effet peut écrire sur la sortie standard : on garde la nôtre de côté.
     entree = fcntl(0, F_DUPFD_CLOEXEC, 10); sortie = fcntl(1, F_DUPFD_CLOEXEC, 10); int nul = open("/dev/null", O_RDWR); dup2(nul, 0); dup2(nul, 1); close(nul); signal(SIGPIPE, SIG_IGN);
     for (int s : { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGTRAP, SIGSYS }) signal(s, [](int n) { _exit(128 + n); }); // s'il plante, Nexus Music le dit lui-même : pas de fenêtre du Mac en plus
-    auto texte = [&](int i) { return nb > i ? @(a[i]) ?: @"" : @""; }; debit = atof(a[2]); blocMax = atoi(a[3]); parent = atoi(a[4]); titre = texte(5); mere = (CGWindowID)texte(6).longLongValue; horsLigne = [texte(7) isEqualToString:@"export"]; portrait = [texte(7) isEqualToString:@"image"];
-    if (nb > 8) { NSArray<NSString*>* m = [texte(8) componentsSeparatedByString:@"|"]; etiquette = m[0]; if (m.count > 1) refus = m[1]; } cache = getenv("NEXUS_MUSIC_ESSAI") || portrait; if (debit < 8000 || debit > 768000 || blocMax < 16 || blocMax > 8192) return 1;
+    auto texte = [&](int i) { return nb > i ? @(a[i]) ?: @"" : @""; }; debit = atof(a[2]); blocMax = atoi(a[3]); parent = atoi(a[4]); titre = texte(5); mere = (CGWindowID)texte(6).longLongValue; horsLigne = [texte(7) isEqualToString:@"export"]; portrait = [texte(7) isEqualToString:@"image"]; classement = [texte(7) isEqualToString:@"genre"];
+    if (nb > 8) { NSArray<NSString*>* m = [texte(8) componentsSeparatedByString:@"|"]; etiquette = m[0]; if (m.count > 1) refus = m[1]; } cache = getenv("NEXUS_MUSIC_ESSAI") || portrait || classement; if (debit < 8000 || debit > 768000 || blocMax < 16 || blocMax > 8192) return 1;
     [NSApplication sharedApplication]; [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory]; delegue = [NexusDelegue new]; // ni icône dans le Dock, ni barre de menus
     static id eveil = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep | NSActivityLatencyCritical reason:@"Musique"]; (void)eveil; // sinon, le Mac ralentit un programme sans fenêtre
     if (!portrait) [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskRightMouseDown | NSEventMaskRightMouseUp | NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp | NSEventMaskLeftMouseDragged | NSEventMaskKeyDown handler:^NSEvent*(NSEvent* e) { return surveiller(e); }];

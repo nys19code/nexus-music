@@ -2,6 +2,7 @@
 import { creer } from './ui.js';
 import { C, encre } from './theme.js';
 import { nombre } from './langue.js';
+import { enTemps } from './temps.js';
 
 export class Toile {
   constructor(hote, dessiner) {
@@ -57,6 +58,19 @@ export function dessinerRegle(x, { gauche, haut, hauteur, l, px, sx, limite, vit
     const t = i * saut, X = gauche + t * px - sx; if (X > l) break; const r = rang(t), m = Math.floor(t / 384) + 1, b = Math.floor(t % 384 / 96) + 1, p = Math.floor(t % 96 / 24) + 1;
     x.fillStyle = encre(r === 3 ? .2 : .1); x.fillRect(Math.round(X), r === 3 ? haut + 4 : bas - 8, 1, r === 3 ? hauteur - 4 : 8); x.fillStyle = t >= (limite ?? Infinity) ? encre(.32) : r === 3 ? C.doux : C.pale; x.fillText(r === 3 ? m : r === 2 ? `${m}.${b}` : `${m}.${b}.${p}`, X + 5, y);
     if (pas) for (let j = Math.max(1, Math.floor((sx - 80 - t * px) / px / pas)); j * pas < 24; j++) { const Z = X + j * pas * px; if (Z > l) break; x.fillStyle = encre(.08); x.fillRect(Math.round(Z), bas - 6, 1, 6); x.fillStyle = C.pale; x.fillText(`+${nombre(Math.round(j * pas / vitesse * 1e5) / 100)} ms`, Z + 4, y); }
+  }
+  x.restore();
+}
+const ECARTS = [.001, .002, .005, .01, .02, .05, .1, .2, .5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600];
+/** Règle de la playlist : le temps en minutes et secondes, et les mesures dessous, en petit. */
+export function dessinerTemps(x, { haut, hauteur, l, px, sx, vitesse }) {
+  x.save(); x.beginPath(); x.rect(0, 0, l, haut + hauteur); x.clip(); x.textBaseline = 'middle'; const police = '"Segoe UI Variable Text","Segoe UI",sans-serif', bas = haut + hauteur, pxs = px * vitesse, milieu = haut + 8.5;
+  const saut = ECARTS.find((e) => e * pxs >= 62) ?? ECARTS.at(-1), dec = saut >= 1 ? 0 : saut >= .1 ? 1 : saut >= .01 ? 2 : 3; x.font = `600 11px ${police}`;
+  for (let i = Math.floor(sx / pxs / saut); ; i++) { const X = i * saut * pxs - sx; if (X > l) break; x.fillStyle = encre(.26); x.fillRect(Math.round(X), haut + 3, 1, 11); x.fillStyle = C.doux; x.fillText(enTemps(i * saut, dec), X + 5, milieu); }
+  const pas = Math.max(6, grilleAuto(px, 34, 3072)), y = bas - 6; x.font = `500 9px ${police}`;
+  for (let i = Math.floor(sx / px / pas); ; i++) {
+    const t = i * pas, X = t * px - sx; if (X > l) break; const m = Math.floor(t / 384) + 1, b = Math.floor(t % 384 / 96) + 1, p = Math.floor(t % 96 / 24) + 1; if (t % 24) continue;
+    x.fillStyle = encre(t % 384 ? .1 : .2); x.fillRect(Math.round(X), bas - (t % 384 ? 5 : 9), 1, t % 384 ? 5 : 9); x.fillStyle = C.pale; x.fillText(t % 384 === 0 ? m : t % 96 === 0 ? `${m}.${b}` : `${m}.${b}.${p}`, X + 4, y);
   }
   x.restore();
 }

@@ -14,7 +14,7 @@ if (!compilerHote({ dire: false })) { console.error('Il manque les outils de dé
 
 const [fait] = await packager({
   dir: racine, out: atelier, name: 'Nexus Music', platform: 'darwin', arch: 'universal', asar: true, overwrite: true, quiet: true, appVersion: version, buildVersion: version, icon: path.join(ici, 'icone.icns'), appBundleId: 'music.nexus.mac', appCategoryType: 'public.app-category.music', darwinDarkModeSupport: true,
-  extendInfo: { NSMicrophoneUsageDescription: 'Nexus Music enregistre ta voix ou ton instrument quand tu appuies sur le bouton rouge.', CFBundleDevelopmentRegion: 'fr', CFBundleLocalizations: ['fr', 'en'] },
+  extendInfo: { NSMicrophoneUsageDescription: 'Nexus Music enregistre ta voix ou ton instrument quand tu appuies sur le bouton rouge.', CFBundleDevelopmentRegion: 'fr', CFBundleLocalizations: ['fr', 'en', 'ja', 'nl'] },
   ignore: [/^\/(outils|captures|presentation|hote|plugins|plugins-mac|installateurs|Application[^/]*|node_modules|\.git|\.github|\.gitignore|\.gitattributes|README\.md|package-lock\.json)($|\/)/, /^\/app\/logo\/original\.png$/, /^\/app\/logo\/icone\.ico$/],
 });
 const app = path.join(fait, 'Nexus Music.app'), exe = path.join(app, 'Contents', 'MacOS', 'Nexus Music');

@@ -1,5 +1,5 @@
 // Tenir un son, un instrument ou un plugin avec la souris, et savoir où il tomberait.
-import { etat } from './modele.js';
+import { etat, porteurParId } from './modele.js';
 import { $, $$, creer, cacherBulle, sansClic } from './ui.js';
 import { ouvert, ouvrir, etatPanneaux } from './panneaux.js';
 import { t } from './langue.js';
@@ -37,8 +37,12 @@ export function demarquer() { clearTimeout(attente); attente = 0; $$('#rack .cib
 /** Ouvre le channel rack à côté du panneau d'où part le son, sauf s'il prendrait sa place. */
 export function preparerRack(panneau) { const { places } = etatPanneaux(); if (places.rack.lieu === 'libre' || places.rack.lieu !== places[panneau].lieu) ouvrir('rack'); }
 
-/** Glisser un plugin : seules les pistes de la playlist le prennent. */
+/** Glisser un plugin : les pistes de la playlist et les colonnes de la table de mixage le prennent. Passer sur « Mixage » l'ouvre. */
 export function tenirPlugin(e, plugin, poser) {
-  let cible = null;
-  tenir(e, { nom: plugin.nom, couleur: 'var(--accent)', viser: (x, y) => { const p = playlist.viser(x, y); cible = p ? etat.projet.pistes[p.rang] : null; playlist.montrerFantome(p ? { rang: p.rang } : null); return cible ? t('Ajouter à « {nom} »', { nom: cible.nom }) : t('Dépose-le sur une piste de la playlist'); }, finir: () => { playlist.montrerFantome(null); if (cible) poser(cible); }, annuler: () => playlist.montrerFantome(null) });
+  let cible = null, attente = 0; const nettoyer = () => { clearTimeout(attente); attente = 0; playlist.montrerFantome(null); $$('#mixeur .visee').forEach((c) => c.classList.remove('visee')); };
+  tenir(e, { nom: plugin.nom, couleur: 'var(--accent)', viser: (x, y) => {
+    const sous = document.elementFromPoint(x, y), colonne = sous?.closest('#mixeur .colonne'), p = colonne ? null : playlist.viser(x, y); if (sous?.closest('#pied [data-onglet=mixeur]') && !ouvert('mixeur')) attente ||= setTimeout(() => ouvrir('mixeur'), 350); else { clearTimeout(attente); attente = 0; }
+    cible = colonne ? porteurParId(colonne.dataset.porteur) ?? null : p ? etat.projet.pistes[p.rang] : null; playlist.montrerFantome(p ? { rang: p.rang } : null); $$('#mixeur .colonne').forEach((c) => c.classList.toggle('visee', c === colonne && !!cible));
+    return cible ? t('Ajouter à « {nom} »', { nom: cible.nom }) : t('Dépose-le sur une piste ou sur une colonne du mixage');
+  }, finir: () => { nettoyer(); if (cible) poser(cible); }, annuler: nettoyer });
 }

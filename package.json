@@ -1,7 +1,7 @@
 {
   "name": "nexus-music",
   "productName": "Nexus Music",
-  "version": "0.15.1",
+  "version": "0.16.0",
   "description": "Studio de musique : channel rack, piano roll, playlist, mixage, instruments et plugins",
   "author": "Nexus",
   "license": "GPL-3.0-or-later",

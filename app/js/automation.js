@@ -1,7 +1,7 @@
 // Automations : une courbe posée dans la playlist, qui tourne un bouton toute seule pendant la lecture.
 // Un clip d'automation : { auto: cible, nom, couleur, piste, t, d, o, pts: [{ t, v, c }] }. « v » va de 0 à 1, la course entière du bouton ; « c » plie le trait qui part du point.
 // Une cible s'écrit « maitre », « canal:id:volume », « canal:id:s.coupure » (synthé), « canal:id:m.0 » (macro), « canal:id:r.echo » (instrument), « piste:id:pan » ou « effet:id:12 » (plugin).
-import { etat, borne, arrondi, REGLAGES } from './modele.js';
+import { etat, borne, arrondi, pluginsDuProjet, REGLAGES } from './modele.js';
 import { PARAMS, course, depuis, position, estSynthe, reglee, macro, macros } from './synthe.js';
 
 /* ---------- la courbe ---------- */
@@ -22,7 +22,7 @@ export function jouee(clips, tick) {
 
 /* ---------- les cibles ---------- */
 export function lireCible(cible) { const [genre, id = '', champ = 'volume'] = cible.split(':'); return { genre, id, champ }; }
-const objetDe = (p, { genre, id }) => (genre === 'maitre' ? p : genre === 'canal' ? p.canaux.find((x) => x.id === id) : genre === 'piste' ? p.pistes.find((x) => x.id === id) : p.pistes.flatMap((x) => x.effets).find((x) => x.id === id));
+const objetDe = (p, { genre, id }) => (genre === 'maitre' ? p : genre === 'canal' ? p.canaux.find((x) => x.id === id) : genre === 'piste' ? p.pistes.find((x) => x.id === id) : pluginsDuProjet(p).find((x) => x.e.id === id)?.e);
 export const cibleExiste = (cible, p = etat.projet) => !!objetDe(p, lireCible(cible));
 /** La course du bouton, [mini, maxi] ; nul si ce son n'a pas ce bouton (un instrument remplacé par un kick, par exemple). */
 export function courseDe(cible, p = etat.projet) {

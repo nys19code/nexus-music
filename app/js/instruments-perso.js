@@ -3,6 +3,7 @@ import { SONS, MIENS, inscrireSon, sonParId } from './sons.js';
 import { PARAMS, CHOIX, COCHES, RECETTES, COMMUNES } from './synthe.js';
 import { etat, echantillons } from './modele.js';
 import { garderSon } from './fichiers.js';
+import { vstPresent } from './vst.js';
 
 export const ID = /^instrument:[0-9a-f]{40}$/, CLE = /^fichier:[0-9a-f]{40}$/;
 const fini = Number.isFinite, dans = (v, a, b) => Math.min(b, Math.max(a, v)), nb = (v, d, a, b) => (fini(v) ? dans(v, a, b) : d), txt = (v, n) => (typeof v === 'string' ? v.replace(/[\x00-\x1f]/g, ' ').trim().slice(0, n) : ''), propre = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
@@ -45,7 +46,7 @@ export function ranger(liste, ajoute = null) {
 }
 export const enPanne = () => casses;
 /** Vrai si l'instrument se montre dans les listes : ceux qui ne servent qu'à un projet restent discrets. */
-export const montre = (s) => !s.perso || s.present;
+export const montre = (s) => (s.vst ? vstPresent(s.vst.plugin) : !s.perso || s.present);
 
 /** Charge les sons d'un instrument avant sa première note, et les garde avec le projet. */
 const attente = new Map();

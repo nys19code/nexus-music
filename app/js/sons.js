@@ -1,14 +1,15 @@
 // Les sons intégrés, tous calculés ici : aucun fichier audio à livrer.
-// Trois sortes : « coup » (batterie, un seul enregistrement transposé), « corde » (un enregistrement par touche,
+// Trois sortes : « coup » (batterie, recalculée à la note voulue : la hauteur change, pas la durée), « corde » (un enregistrement par touche,
 // qui s'éteint tout seul) et « tenu » (oscillateurs en direct, le son dure tant que la note dure). Les synthés sont des sons tenus à part, avec leur moteur : synthe.js.
 
 const TAU = Math.PI * 2;
+let haut = 1; // de combien monter les fréquences d'une recette de batterie, le temps de la calculer
 export const frequence = (k) => 440 * 2 ** ((k - 69) / 12);
 
 /* ---------- outils de calcul ---------- */
 const bruit = (g = 1) => () => { g = (Math.imul(g, 1664525) + 1013904223) | 0; return g / 2147483648; };
 function filtre(type, f, q, sr) {
-  const w = TAU * Math.min(f, sr * .45) / sr, c = Math.cos(w), a = Math.sin(w) / (2 * q), n = 1 + a;
+  const w = TAU * Math.min(f * haut, sr * .45) / sr, c = Math.cos(w), a = Math.sin(w) / (2 * q), n = 1 + a;
   const [b0, b1, b2] = type === 'bas' ? [(1 - c) / 2, 1 - c, (1 - c) / 2] : type === 'haut' ? [(1 + c) / 2, -(1 + c), (1 + c) / 2] : [a, 0, -a];
   let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
   return (x) => { const y = (b0 * x + b1 * x1 + b2 * x2 + 2 * c * y1 - (1 - a) * y2) / n; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; };
@@ -22,14 +23,15 @@ function niveler(voies, crete, sr, attaque = 0) {
 }
 /** Ajoute une sinusoïde qui s'éteint, par rotation (bien plus rapide que Math.sin à chaque échantillon). */
 function sinus(b, f, amp, chute, phase, sr) {
+  f *= haut;
   if (f > sr * .46) return;
   const r = Math.exp(-chute / sr), c = r * Math.cos(TAU * f / sr), s = r * Math.sin(TAU * f / sr);
   const n = Math.min(b.length, Math.ceil(Math.log(Math.max(1.01, amp / 2e-5)) / chute * sr));
   let re = amp * Math.cos(phase), im = amp * Math.sin(phase);
   for (let i = 0; i < n; i++) { b[i] += im; const a = re * c - im * s; im = re * s + im * c; re = a; }
 }
-const glisse = (sr, f) => { let ph = 0; return (t) => Math.sin((ph += TAU * f(t) / sr)); };
-const carre = (t, f) => (t * f % 1 < .5 ? 1 : -1);
+const glisse = (sr, f) => { let ph = 0; const h = haut; return (t) => Math.sin((ph += TAU * Math.min(f(t) * h, sr * .48) / sr)); };
+const carre = (t, f) => (t * f * haut % 1 < .5 ? 1 : -1);
 const METAL = [205.3, 304.4, 369.6, 522.7, 540, 800];
 const metal = (t, k) => METAL.reduce((s, f) => s + carre(t, f * k), 0) / 6;
 
@@ -297,9 +299,9 @@ const CATALOGUE = [
 ];
 export const SONS = CATALOGUE.flatMap(([famille, element, sorte, couleur, octave, sons]) => Object.entries(sons).map(([id, nom]) => ({ id, nom, famille, element, sorte: sorte === 'synthe' ? 'tenu' : sorte, synthe: sorte === 'synthe', couleur, octave })));
 /** Familles d'instruments, dans l'ordre de la section Instruments. Ceux que chacun ajoute viennent en premier. */
-export const MIENS = 'Mes instruments', FAMILLES = [MIENS, 'Pianos', 'Claviers', 'Orgues', 'Cloches et lames', 'Guitares', 'Basses', 'Cordes', 'Cuivres', 'Bois', 'Voix', 'Basses synthé', 'Leads', 'Plucks', 'Claviers synthé', 'Nappes', 'Effets synthé'];
+export const MIENS = 'Mes instruments', VST = 'Instruments VST', FAMILLES = [MIENS, VST, 'Pianos', 'Claviers', 'Orgues', 'Cloches et lames', 'Guitares', 'Basses', 'Cordes', 'Cuivres', 'Bois', 'Voix', 'Basses synthé', 'Leads', 'Plucks', 'Claviers synthé', 'Nappes', 'Effets synthé'];
 /** Celles des synthés, qui ont leur page à boutons. */
-export const FAMILLES_SYNTHE = [MIENS, ...FAMILLES.slice(FAMILLES.indexOf('Basses synthé'))];
+export const FAMILLES_SYNTHE = [MIENS, VST, ...FAMILLES.slice(FAMILLES.indexOf('Basses synthé'))];
 export const calculerCorde = (id, k, sr) => cordes[id](k, sr); // pour les essais
 const parId = new Map(SONS.map((s) => [s.id, s]));
 export const sonParId = (id) => parId.get(id);
@@ -309,10 +311,10 @@ export function inscrireSon(s) { parId.set(s.id, s); SONS.push(s); return s; }
 const cache = new Map();
 /** L'enregistrement calculé d'un son (« coup » ou « corde »), gardé en mémoire après le premier calcul. */
 export function tamponDe(ctx, son, k) {
-  const sr = ctx.sampleRate, cle = `${sr}/${son.id}/${son.sorte === 'coup' ? '' : k}`;
+  const sr = ctx.sampleRate, cle = `${sr}/${son.id}/${k}`;
   let b = cache.get(cle);
   if (!b) {
-    const voies = son.sorte === 'coup' ? coups[son.id](sr) : cordes[son.id](k, sr);
+    let voies; try { if (son.sorte === 'coup') haut = 2 ** ((k - 60 - son.octave * 12) / 12); voies = son.sorte === 'coup' ? coups[son.id](sr) : cordes[son.id](k, sr); } finally { haut = 1; }
     b = new AudioBuffer({ length: voies[0].length, numberOfChannels: voies.length, sampleRate: sr });
     voies.forEach((v, i) => b.copyToChannel(v, i)); cache.set(cle, b);
   }

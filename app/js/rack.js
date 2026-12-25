@@ -1,10 +1,10 @@
 // Channel rack : une ligne par son, un bouton par pas.
-import { etat, quand, signaler, valider, motifActif, canalActif, notesDe, enPas, pasDe, basculerPas, longueur, supprimerCanal, identifiant, borne, PAS, RACINE, MESURE } from './modele.js';
+import { etat, quand, signaler, valider, motifActif, canalActif, notesDe, enPas, pasDe, basculerPas, longueur, supprimerCanal, jumeau, borne, PAS, RACINE, MESURE } from './modele.js';
+import { decibels } from './decibels.js';
 import { t } from './langue.js';
 import { $, $$, creer, icone, menu, souris, rotatif, renommer, teinte, trajet } from './ui.js';
 import { clicDroit } from './systeme.js';
 
-const pourcent = (v) => t('{n} %', { n: Math.round(v * 100) });
 const cote = (v) => (Math.abs(v) < .01 ? t('centre') : t(v < 0 ? '{n} % à gauche' : '{n} % à droite', { n: Math.round(Math.abs(v) * 100) }));
 let boite, moteur, actions, force = false, largeur = 40, tete, dernier = -1;
 
@@ -45,7 +45,7 @@ function rangee(c, n) {
   r.append(creer('div', { class: 'fixe' },
     petit('M', 'muet', 'Couper ce son'), petit('S', 'solo', 'Écouter ce son seul'),
     creer('div', { class: 'nom', role: 'button', tabindex: 0, 'aria-label': t('Écouter {nom}', { nom: c.nom }), 'data-aide': 'Clic : écouter. Double-clic : ouvrir l’instrument', onkeydown: (e) => { if (e.key === 'Enter') { choisirCanal(c); moteur.apercu(c); } }, onclick: () => { choisirCanal(c); moteur.apercu(c); }, ondblclick: () => actions.ouvrirInstrument(c), oncontextmenu: (e) => { e.preventDefault(); options(c, souris(e), texte); } }, creer('i'), texte),
-    regler(t('Volume'), 'volume', 0, 1.25, 1, pourcent), regler(t('Position'), 'pan', -1, 1, 0, cote),
+    regler(t('Volume'), 'volume', 0, 1.25, 1, (v) => decibels(v)), regler(t('Position'), 'pan', -1, 1, 0, cote),
     creer('button', { class: 'rond', 'aria-label': t('{nom} : {valeur}', { nom: t('Piano roll'), valeur: c.nom }), 'data-aide': 'Ouvrir ce son dans le piano roll', onclick: () => { choisirCanal(c); actions.ouvrir('piano'); }, html: icone('touches') }),
     creer('button', { class: 'rond', 'aria-label': t('{nom} : {valeur}', { nom: t('Options'), valeur: c.nom }), 'data-aide': 'Options de ce son', 'aria-haspopup': 'menu', onclick: (e) => options(c, e.currentTarget, texte), html: icone('plus-options') })), pas);
   r.classList.toggle('eteint', eteint(c)); return r;
@@ -64,7 +64,7 @@ function options(c, ancre, texte) {
     { nom: t('Remplir tous les 2 pas'), faire: () => remplir(2) }, { nom: t('Remplir tous les 4 pas'), faire: () => remplir(4) }, { nom: t('Remplir tous les 8 pas'), faire: () => remplir(8) }, '-',
     { nom: t('Décaler d’un pas à gauche'), faire: () => decaler(-1), inactif: !l.length }, { nom: t('Décaler d’un pas à droite'), faire: () => decaler(1), inactif: !l.length }, { nom: t('Vider ce son dans le motif'), faire: () => { m.notes[c.id] = []; valider('notes'); }, inactif: !l.length }, '-',
     { nom: t('Ouvrir l’instrument'), faire: () => actions.ouvrirInstrument(c) }, { nom: t('Changer de son…'), faire: () => actions.choisirSon(c) }, { nom: t('Renommer'), faire: () => renommer(texte, c.nom, (v) => { c.nom = v; valider('canaux'); }) },
-    { nom: t('Dupliquer'), faire: () => { const k = { ...c, id: identifiant(), nom: `${c.nom} 2` }; p.splice(i + 1, 0, k); for (const x of etat.projet.motifs) if (x.notes[c.id]?.length) x.notes[k.id] = structuredClone(x.notes[c.id]); etat.canal = k.id; moteur.synchroniser(); valider('canaux'); } },
+    { nom: t('Dupliquer'), faire: () => { const k = jumeau(c); p.splice(i + 1, 0, k); for (const x of etat.projet.motifs) if (x.notes[c.id]?.length) x.notes[k.id] = structuredClone(x.notes[c.id]); etat.canal = k.id; moteur.synchroniser(); valider('canaux'); } },
     { nom: t('Monter'), faire: () => bouger(-1), inactif: i === 0 }, { nom: t('Descendre'), faire: () => bouger(1), inactif: i === p.length - 1 },
     { couleurs: true, choisie: c.couleur, faire: (v) => { c.couleur = v; valider('canaux'); } }, '-',
     { nom: t('Supprimer ce son'), danger: true, faire: () => { supprimerCanal(c); moteur.synchroniser(); valider('canaux', 'notes'); } },

@@ -27,8 +27,9 @@ static class Setup
     public static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", Name);
     /// Réglages, session et sons des projets en cours : ce que l'application garde pour elle.
     static string Data { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Name); } }
-    public static bool French = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "fr";
-    public static string T(string fr, string en) { return French ? fr : en; }
+    public static string Language = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+    /// Français et anglais sont écrits sur place, les autres langues dans Langues.cs.
+    public static string T(string fr, string en) { return Language == "fr" ? fr : Langues.Find(Language, en) ?? en; }
     public static bool Update; // lancé par Nexus Music lui-même, qui se ferme : pas de question, puis on le rouvre
     public static bool Links = true; // raccourcis, dossier personnel et liste des applications de Windows
     static readonly string Me = Assembly.GetExecutingAssembly().Location;
@@ -43,7 +44,7 @@ static class Setup
             if (a == "/sans-raccourcis") Links = false;
             if (a == "/effacer-donnees") wipe = true;
             if (a == "/mise-a-jour") Update = true;
-            if (a.StartsWith("/langue=", StringComparison.Ordinal)) French = a.EndsWith("fr", StringComparison.Ordinal);
+            if (a.StartsWith("/langue=", StringComparison.Ordinal)) Language = a.Substring(8);
             if (a.StartsWith("/dossier=", StringComparison.Ordinal)) { chosen = true; Folder = Path.GetFullPath(a.Substring(9).Trim('"')); }
         }
         bool install = HasFiles();
@@ -101,7 +102,7 @@ static class Setup
             var raw = new int[count]; var packed = new int[count];
             for (int i = 0; i < count; i++) { raw[i] = r.ReadInt32(); packed[i] = r.ReadInt32(); }
             long total = sizes.Sum(), done = 0;
-            if (new DriveInfo(Path.GetPathRoot(Folder)).AvailableFreeSpace < total + (200L << 20)) throw new Exception(T("Il n'y a pas assez de place sur le disque : il faut environ ", "There is not enough disk space: about ") + ((total >> 20) + 200) + T(" Mo.", " MB are needed."));
+            if (new DriveInfo(Path.GetPathRoot(Folder)).AvailableFreeSpace < total + (200L << 20)) throw new Exception(T("Il n'y a pas assez de place sur le disque : il faut environ {0} Mo.", "There is not enough disk space: about {0} MB are needed.").Replace("{0}", ((total >> 20) + 200).ToString()));
             string root = Path.GetFullPath(fresh) + "\\";
             Directory.CreateDirectory(root);
             int file = 0; long left = 0; FileStream o = null;
@@ -335,7 +336,7 @@ class Window : Form
         if (install)
         {
             title.Text = update ? T("Mettre Nexus Music à jour", "Update Nexus Music") : T("Installer Nexus Music", "Install Nexus Music");
-            text.Text = update ? T("La version " + Setup.Version + " remplace l'ancienne. Tes projets, tes sons et tes réglages sont gardés.\n\nSi Nexus Music est ouvert, il va se fermer.", "Version " + Setup.Version + " replaces the old one. Your projects, sounds and settings are kept.\n\nIf Nexus Music is open, it will close.")
+            text.Text = update ? T("La version {0} remplace l'ancienne. Tes projets, tes sons et tes réglages sont gardés.\n\nSi Nexus Music est ouvert, il va se fermer.", "Version {0} replaces the old one. Your projects, sounds and settings are kept.\n\nIf Nexus Music is open, it will close.").Replace("{0}", Setup.Version)
                 : T("Un studio de musique complet : sons, instruments, et les effets Diapason, VOX FX et MASTER.\n\nTon dossier « Nexus Music » sera créé dans Musique, pour tes projets, plugins, drum kits et instruments.", "A complete music studio: sounds, instruments, and the Diapason, VOX FX and MASTER effects.\n\nYour “Nexus Music” folder will be created in Music, for your projects, plugins, drum kits and instruments.");
             option.Text = T("Mettre un raccourci sur le Bureau", "Add a desktop shortcut"); option.Checked = !update; option.Visible = !update;
             go.Text = update ? T("Mettre à jour", "Update") : T("Installer", "Install");
@@ -365,7 +366,7 @@ class Window : Form
     {
         bool offered = option.Visible, ticked = offered && option.Checked; string error = null; int shown = -1;
         busy = true; go.Visible = quit.Visible = option.Visible = false; bar.Visible = install; bar.Value = 0;
-        title.Text = Setup.Update ? T("Mise à jour…", "Updating…") : install ? "Installation…" : T("Désinstallation…", "Uninstalling…"); text.Text = install ? T("Ça prend moins d'une minute.", "This takes less than a minute.") : "";
+        title.Text = Setup.Update ? T("Mise à jour…", "Updating…") : install ? T("Installation…", "Installing…") : T("Désinstallation…", "Uninstalling…"); text.Text = install ? T("Ça prend moins d'une minute.", "This takes less than a minute.") : "";
         try
         {
             await Task.Run(() =>
@@ -381,7 +382,7 @@ class Window : Form
         go.Click -= Run;
         if (!install) { title.Text = T("Nexus Music est désinstallé", "Nexus Music is uninstalled"); text.Text = T("Tes projets sont toujours dans Musique, dossier « Nexus Music ».", "Your projects are still in Music, folder “Nexus Music”."); return; }
         title.Text = T("Nexus Music est prêt", "Nexus Music is ready"); go.Visible = true;
-        text.Text = T("Tu le retrouves dans le menu Démarrer" + (ticked ? " et sur ton Bureau." : "."), "You will find it in the Start menu" + (ticked ? " and on your desktop." : "."));
+        text.Text = ticked ? T("Tu le retrouves dans le menu Démarrer et sur ton Bureau.", "You will find it in the Start menu and on your desktop.") : T("Tu le retrouves dans le menu Démarrer.", "You will find it in the Start menu.");
         go.Text = T("Ouvrir Nexus Music", "Open Nexus Music");
         go.Click += delegate { Setup.Open(); Close(); };
         go.Focus();

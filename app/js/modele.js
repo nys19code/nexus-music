@@ -1,9 +1,10 @@
 // Le projet en cours, ses règles et l'historique d'annulation.
 // Temps mesuré en « ticks » : 96 par temps, donc 24 par pas et 384 par mesure (4/4).
+import { rangerMarques } from './surligner.js';
 import { SONS, sonParId } from './sons.js';
 import { estSynthe, valeur, syntheLu } from './synthe.js';
 import { autoLu, cibleExiste } from './automation.js';
-import { t, EN } from './langue.js';
+import { t, formes, numero } from './langue.js';
 
 export const PAS = 24, TEMPS = 96, MESURE = 384, RACINE = 60;
 export const TOUCHE_MIN = 12, TOUCHE_MAX = 107, MESURES_MAX = 64, PISTES = 24;
@@ -24,17 +25,17 @@ export function signaler(...types) { const vus = new Set(); for (const t of type
 /* ---------- fabrication ---------- */
 export function nouveauCanal(idSon, extra = {}) {
   const s = sonParId(idSon);
-  return { id: identifiant(), son: idSon, nom: t(s?.nom ?? 'Son'), couleur: s?.couleur ?? COULEURS[9], volume: 1, pan: 0, muet: false, solo: false, ...(s?.synthe ? { synthe: {} } : {}), ...extra };
+  return { id: identifiant(), son: idSon, nom: t(s?.nom ?? 'Son'), couleur: s?.couleur ?? COULEURS[9], volume: 1, pan: 0, muet: false, solo: false, effets: [], ...(s?.synthe ? { synthe: {} } : {}), ...(s?.vst ? { vst: { id: identifiant(), ...s.vst } } : {}), ...extra };
 }
 /** Réglages d'un instrument, tournés dans sa page. Zéro partout : le son tel qu'il est. [mini, maxi] */
 export const REGLAGES = { octave: [-3, 3], attaque: [0, 1], relache: [-1, 1], brillance: [-1, 1], vibrato: [0, 1], reverb: [0, 1], echo: [0, 1] };
 const PARTAGES = new Set(['octave', 'brillance', 'reverb', 'echo', 'sature', 'choeur']); // un synthé a les siens ; son moteur s'occupe des autres
 export const reglage = (c, nom) => (estSynthe(c) ? (PARTAGES.has(nom) ? valeur(c, nom) : 0) : c.reglages?.[nom] ?? 0);
-/** Donne un autre son à un canal. Un synthé arrive toujours avec ses réglages d'origine. */
-export function changerSon(c, son) { c.son = son; if (estSynthe(c)) c.synthe = {}; else delete c.synthe; }
+/** Donne un autre son à un canal. Un synthé arrive toujours avec ses réglages d'origine, un instrument VST avec un plugin tout neuf. */
+export function changerSon(c, son) { c.son = son; const s = sonParId(son); if (s?.vst) c.vst = { id: identifiant(), ...s.vst }; else delete c.vst; if (estSynthe(c)) c.synthe = {}; else delete c.synthe; }
 export function regler(c, nom, v) { const r = { ...c.reglages, [nom]: v }; if (!v) delete r[nom]; if (Object.keys(r).length) c.reglages = r; else delete c.reglages; }
 export const nouveauMotif = (nom, couleur, mesures = 1) => ({ id: identifiant(), nom, couleur, mesures, notes: {} });
-/** Le volume et la position d'une piste règlent ses clips audio ; les motifs ont ceux de leurs sons. Ses effets s'appliquent à tout ce qu'elle joue. */
+/** Le volume et la position d'une piste règlent ses clips audio ; les motifs ont ceux de leurs sons. Ses effets s'appliquent à tout ce qu'elle joue ; ceux d'un son le suivent sur toutes les pistes. */
 export const nouvellePiste = (n) => ({ id: identifiant(), nom: t('Piste {n}', { n }), couleur: null, muet: false, solo: false, volume: 1, pan: 0, effets: [] });
 
 export function projetVide() {
@@ -45,6 +46,7 @@ export function projetVide() {
     pistes: Array.from({ length: PISTES }, (_, i) => nouvellePiste(i + 1)),
     clips: [],
     boucle: { active: false, debut: 0, fin: 4 * MESURE },
+    paroles: { texte: '', marques: [] }, // marques : passages surlignés { a, b, c }
   };
 }
 
@@ -58,6 +60,10 @@ export const canalActif = () => etat.projet.canaux.find((c) => c.id === etat.can
 export const motifParId = (id) => etat.projet.motifs.find((m) => m.id === id);
 export const longueur = (m) => m.mesures * MESURE;
 export const pisteParId = (id) => etat.projet.pistes.find((x) => x.id === id);
+/** Une piste ou un son : les deux portent des effets. */
+export const porteurParId = (id) => pisteParId(id) ?? etat.projet.canaux.find((c) => c.id === id);
+/** Tous les plugins du projet, et à qui ils sont. Celui d'un son peut être l'instrument lui-même. */
+export const pluginsDuProjet = (p = etat.projet) => [...p.pistes.flatMap((x) => x.effets.map((e) => ({ e, porteur: x, canal: false, instrument: false }))), ...p.canaux.flatMap((c) => [...(c.vst ? [{ e: c.vst, porteur: c, canal: true, instrument: true }] : []), ...c.effets.map((e) => ({ e, porteur: c, canal: true, instrument: false }))])];
 export const vitesse = (p = etat.projet) => p.tempo * TEMPS / 60; // ticks par seconde
 /** Un clip joue un motif ou un fichier audio. L'audio se mesure en secondes (o : début dans le fichier, s : durée) ; sa longueur en ticks suit le tempo. */
 export const estAudio = (c) => !!c.audio;
@@ -96,19 +102,20 @@ export function valider(...types) {
 }
 function restaurer(de, vers) {
   if (!de.length) return false;
-  vers.push(courant); const { nom } = etat.projet;
-  etat.projet = traduireNoms(JSON.parse(de.pop())); etat.projet.nom = nom; courant = JSON.stringify(etat.projet); // le nom du projet ne s'annule pas
+  vers.push(courant); const { nom, paroles } = etat.projet;
+  etat.projet = traduireNoms(JSON.parse(de.pop())); Object.assign(etat.projet, { nom, paroles }); courant = JSON.stringify(etat.projet); // le nom du projet et les paroles, qui ont leur propre historique, ne s'annulent pas
   etat.modifie = true; reparer();
   signaler('projet', 'historique');
   return true;
 }
 export function nommer(nom) { etat.projet.nom = nom.slice(0, 60); courant = JSON.stringify(etat.projet); etat.modifie = true; signaler('historique'); }
+/** Les paroles s'annulent dans leur panneau, pas avec la musique. */
+export function ecrireParoles(p) { etat.projet.paroles = p; courant = JSON.stringify(etat.projet); etat.modifie = true; signaler('historique'); }
 /** Les noms donnés par l'application suivent la langue ; ceux que l'on a choisis ne changent pas. */
 function traduireNoms(p) {
-  const numero = (x, formes, cle) => { const n = x.nom.match(formes)?.[1]; if (n) x.nom = t(cle, { n }); };
-  for (const m of p.motifs) numero(m, /^(?:Motif|Pattern) (\d+)$/, 'Motif {n}'); for (const x of p.pistes) numero(x, /^(?:Piste|Track) (\d+)$/, 'Piste {n}');
-  for (const c of p.canaux) { const s = sonParId(c.son); if (s && (c.nom === s.nom || c.nom === EN[s.nom])) c.nom = t(s.nom); }
-  if (['Sans titre', 'Untitled'].includes(p.nom)) p.nom = t('Sans titre'); return p;
+  for (const [l, cle] of [[p.motifs, 'Motif {n}'], [p.pistes, 'Piste {n}']]) for (const x of l) { const n = numero(x.nom, cle); if (n) x.nom = t(cle, { n }); }
+  for (const c of p.canaux) { const s = sonParId(c.son); if (s && formes(s.nom).includes(c.nom)) c.nom = t(s.nom); }
+  if (formes('Sans titre').includes(p.nom)) p.nom = t('Sans titre'); return p;
 }
 export function langueChangee() { traduireNoms(etat.projet); courant = JSON.stringify(etat.projet); signaler('langue'); }
 export const annuler = () => restaurer(passe, futur);
@@ -129,9 +136,11 @@ export function verifier(p) {
   const txt = (v, d) => (typeof v === 'string' && v.trim() ? v.slice(0, 60) : d);
   const couleur = (v, d) => (/^#[0-9a-f]{6}$/i.test(v) ? COULEURS[ANCIENNES.indexOf(v.toUpperCase())] ?? v : d);
   const cle = (v) => (typeof v === 'string' && /^[\w-]{1,64}$/.test(v) ? v : identifiant());
+  const plugin = (v) => typeof v === 'string' && v.length > 0 && v.length < 260, effets = (l) => (Array.isArray(l) ? l : []).filter((e) => e && plugin(e.plugin)).slice(0, 8).map((e) => ({ id: cle(e.id), plugin: e.plugin, nom: txt(e.nom, 'Plugin'), actif: e.actif !== false }));
+  const vst = (c) => typeof c.son === 'string' && c.son.startsWith('vst:') && plugin(c.vst?.plugin);
   const canaux = p.canaux.filter((c) => c && typeof c === 'object').map((c) => ({
-    id: cle(c.id), son: SONS.some((s) => s.id === c.son) || /^fichier:[0-9a-f]{40}$/.test(c.son) ? c.son : 'kick', nom: txt(c.nom, t('Son')), couleur: couleur(c.couleur, COULEURS[0]),
-    volume: nb(c.volume, .8, 0, 1.25), pan: nb(c.pan, 0, -1, 1), muet: !!c.muet, solo: !!c.solo, ...(sonParId(c.son)?.synthe ? syntheLu(c) : reglagesLus(c.reglages)),
+    id: cle(c.id), son: vst(c) ? `vst:${c.vst.plugin}` : SONS.some((s) => s.id === c.son && !s.vst) || /^fichier:[0-9a-f]{40}$/.test(c.son) ? c.son : 'kick', nom: txt(c.nom, t('Son')), couleur: couleur(c.couleur, COULEURS[0]),
+    volume: nb(c.volume, .8, 0, 1.25), pan: nb(c.pan, 0, -1, 1), muet: !!c.muet, solo: !!c.solo, effets: effets(c.effets), ...(vst(c) ? { vst: { id: cle(c.vst.id), plugin: c.vst.plugin, nom: txt(c.vst.nom, 'Plugin') } } : {}), ...(sonParId(c.son)?.synthe ? syntheLu(c) : reglagesLus(c.reglages)),
   }));
   const motifs = p.motifs.filter((m) => m && typeof m === 'object').map((m, i) => {
     const notes = {};
@@ -143,7 +152,7 @@ export function verifier(p) {
   });
   if (!motifs.length) motifs.push(nouveauMotif(t('Motif {n}', { n: 1 }), COULEURS[6]));
   const pistes = (Array.isArray(p.pistes) ? p.pistes : []).filter((x) => x && typeof x === 'object').map((x, i) => ({ id: cle(x.id), nom: txt(x.nom, t('Piste {n}', { n: i + 1 })), couleur: couleur(x.couleur, null), muet: !!x.muet, solo: !!x.solo, volume: nb(x.volume, .8, 0, 1.25), pan: nb(x.pan, 0, -1, 1),
-    effets: (Array.isArray(x.effets) ? x.effets : []).filter((e) => e && typeof e.plugin === 'string' && e.plugin.length < 260).slice(0, 8).map((e) => ({ id: cle(e.id), plugin: e.plugin, nom: txt(e.nom, 'Plugin'), actif: e.actif !== false })) }));
+    effets: effets(x.effets) }));
   // les projets d'avant avaient 8 pistes : ils passent à 24, ensuite on respecte le nombre choisi
   while (pistes.length < (p.format >= 2 ? 1 : PISTES)) pistes.push(nouvellePiste(pistes.length + 1));
   const tempo = nb(p.tempo, 120, 40, 260), audio = (c) => typeof c.audio === 'string' && /^fichier:[0-9a-f]{40}$/.test(c.audio) && Number.isFinite(c.s) && c.s > 0;
@@ -151,10 +160,11 @@ export function verifier(p) {
   const clips = (Array.isArray(p.clips) ? p.clips : []).filter((c) => c && (audio(c) || lues.get(c) || motifs.some((m) => m.id === c.motif)) && pistes.some((x) => x.id === c.piste) && Number.isFinite(c.t) && Number.isFinite(c.d))
     .map((c) => (lues.get(c) ? { id: cle(c.id), ...lues.get(c), nom: txt(c.nom, t('Automation')), couleur: couleur(c.couleur, COULEURS[6]), piste: c.piste, t: Math.max(0, arrondi(c.t)), d: Math.max(1 / 64, arrondi(c.d)) } : audio(c) ? { id: cle(c.id), audio: c.audio, nom: txt(c.nom, t('Son')), couleur: couleur(c.couleur, COULEURS[5]), piste: c.piste, t: Math.max(0, arrondi(c.t)), d: c.s * vitesse({ tempo }), o: nb(c.o, 0, 0, 1e6), s: c.s, v: nb(c.v, 1, 0, 2), fi: nb(c.fi, 0, 0, c.s), fo: nb(c.fo, 0, 0, c.s) }
       : { id: cle(c.id), motif: c.motif, piste: c.piste, t: Math.max(0, arrondi(c.t)), d: Math.max(1 / 64, arrondi(c.d)), o: Math.max(0, arrondi(nb(c.o, 0, 0, 1e7))) }));
+  const texte = typeof p.paroles?.texte === 'string' ? p.paroles.texte.replace(/\r\n?/g, '\n').slice(0, 100000) : '', marques = (Array.isArray(p.paroles?.marques) ? p.paroles.marques : []).filter((m) => m && Number.isInteger(m.a) && Number.isInteger(m.b) && /^#[0-9a-f]{6}$/i.test(m.c));
   const debut = arrondi(nb(p.boucle?.debut, 0, 0, 1e7)), fin = arrondi(nb(p.boucle?.fin, 4 * MESURE, 0, 1e7));
   return traduireNoms({
     format: 2, nom: txt(p.nom, t('Sans titre')), tempo, swing: nb(p.swing, 0, 0, 1), maitre: nb(p.maitre, .8, 0, 1.25),
-    canaux, motifs, pistes, clips, boucle: { active: !!p.boucle?.active, debut, fin: Math.max(debut + 1 / 64, fin) },
+    canaux, motifs, pistes, clips, boucle: { active: !!p.boucle?.active, debut, fin: Math.max(debut + 1 / 64, fin) }, paroles: { texte, marques: rangerMarques(marques, texte.length) },
   });
 }
 
@@ -202,7 +212,6 @@ export function degager(piste, debut, fin) {
   const p = etat.projet; for (const c of p.clips.filter((x) => x.audio && x.piste === piste && x.t < fin && x.t + x.d > debut)) { let reste = c; if (c.t < debut) reste = trancherClip(c, debut); if (reste && reste.t + reste.d > fin) trancherClip(reste, fin); if (reste) p.clips.splice(p.clips.indexOf(reste), 1); }
 }
 
-const nomDePiste = /^(?:Piste|Track) \d+$/;
 export const instruments = (m) => etat.projet.canaux.filter((c) => m.notes[c.id]?.some((n) => n.t < longueur(m)));
 /** Remplace un motif par un motif par son, posés aux mêmes endroits de la playlist sur des pistes voisines. */
 export function diviserMotif(m) {
@@ -210,11 +219,13 @@ export function diviserMotif(m) {
   for (const c of sons) { let nom = c.nom, n = 2; while (p.motifs.some((x) => x !== m && x.nom === nom) || neufs.some((x) => x.nom === nom)) nom = `${c.nom} ${n++}`; const x = nouveauMotif(nom, c.couleur, m.mesures); x.notes[c.id] = structuredClone(m.notes[c.id]).filter((y) => y.t < longueur(m)); neufs.push(x); }
   for (const piste of p.pistes.filter((x) => p.clips.some((c) => c.motif === m.id && c.piste === x.id))) {
     const clips = p.clips.filter((c) => c.motif === m.id && c.piste === piste.id), rang = p.pistes.indexOf(piste), lignes = [piste];
-    for (let i = 1; i < sons.length; i++) { const v = p.pistes[rang + i], libre = v && nomDePiste.test(v.nom) && !v.muet && !v.solo && !v.effets.length && !p.clips.some((c) => c.piste === v.id), l = libre ? v : nouvellePiste(p.pistes.length + 1); if (!libre) p.pistes.splice(rang + i, 0, l); l.nom = sons[i].nom; l.muet = piste.muet; l.solo = piste.solo; lignes.push(l); }
-    if (nomDePiste.test(piste.nom)) piste.nom = sons[0].nom; p.clips = p.clips.flatMap((c) => (clips.includes(c) ? neufs.map((x, i) => ({ ...c, id: identifiant(), motif: x.id, piste: lignes[i].id })) : [c]));
+    for (let i = 1; i < sons.length; i++) { const v = p.pistes[rang + i], libre = v && numero(v.nom, 'Piste {n}') && !v.muet && !v.solo && !v.effets.length && !p.clips.some((c) => c.piste === v.id), l = libre ? v : nouvellePiste(p.pistes.length + 1); if (!libre) p.pistes.splice(rang + i, 0, l); l.nom = sons[i].nom; l.muet = piste.muet; l.solo = piste.solo; lignes.push(l); }
+    if (numero(piste.nom, 'Piste {n}')) piste.nom = sons[0].nom; p.clips = p.clips.flatMap((c) => (clips.includes(c) ? neufs.map((x, i) => ({ ...c, id: identifiant(), motif: x.id, piste: lignes[i].id })) : [c]));
   }
   p.motifs.splice(p.motifs.indexOf(m), 1, ...neufs); etat.motif = neufs[0].id; return neufs;
 }
+/** Une copie d'un son, avec ses propres plugins, réglés pareil. */
+export function jumeau(c) { const k = { ...structuredClone(c), id: identifiant(), nom: `${c.nom} 2` }; for (const e of [k.vst, ...k.effets]) if (e) { const r = reglagesEffets.get(e.id); e.id = identifiant(); if (r) reglagesEffets.set(e.id, r); } return k; }
 export function supprimerCanal(c) {
   etat.projet.canaux = etat.projet.canaux.filter((x) => x !== c);
   for (const m of etat.projet.motifs) delete m.notes[c.id];

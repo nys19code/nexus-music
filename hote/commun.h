@@ -77,11 +77,16 @@ struct Changements : Objet<IParameterChanges> {
   }
 };
 
+struct Notes : Objet<IEventList> {
+  std::vector<Event> l; int32_t __stdcall getEventCount() override { return (int32_t)l.size(); } tresult __stdcall getEvent(int32_t i, Event& e) override { if (i < 0 || i >= (int32_t)l.size()) return kInvalidArgument; e = l[i]; return kResultOk; }
+  tresult __stdcall addEvent(Event& e) override { if (l.size() > 8192) return kResultFalse; l.push_back(e); return kResultOk; }
+};
+
 /* ---------- l'effet ---------- */
 enum { MSG_MONTRER = 1, MSG_CACHER, MSG_LIRE, MSG_REMETTRE, MSG_RELANCER, MSG_LISTE, MSG_ESSAI };
 static void poster(int quoi, Octets* contenu = nullptr);
 static IComponent* composant; static IAudioProcessor* processeur; static IEditController* controleur; static IPlugView* vue;
-static std::mutex verrouSon, verrouReglages; static std::map<ParamID, ParamValue> versEffet, versVue, versPage; static std::atomic<bool> change{ false }; static bool cache = false, horsLigne = false, portrait = false; // hors ligne : le son est calculé pour un export, sans se presser ; portrait : l'effet ne s'ouvre que pour montrer son image
+static std::mutex verrouSon, verrouReglages; static std::map<ParamID, ParamValue> versEffet, versVue, versPage; static std::atomic<bool> change{ false }; static bool cache = false, horsLigne = false, portrait = false, classement = false, instrument = false; // classement : dire seulement si c'est un instrument ou un effet ; hors ligne : le son est calculé pour un export, sans se presser ; portrait : l'effet ne s'ouvre que pour montrer son image
 static double debit; static int32_t blocMax; static int entreesCanaux = 0, sortiesCanaux = 0; static uint32_t latence = 0;
 
 /* ---------- les boutons de l'effet ---------- */
@@ -132,7 +137,9 @@ static void preparer(IPluginFactory* f) {
   auto hote = new Hote; IPluginFactory3* f3 = nullptr; if (f->queryInterface(IPluginFactory3::iid.o, (void**)&f3) == kResultOk && f3) f3->setHostContext(hote);
   IPluginFactory2* f2 = nullptr; f->queryInterface(IPluginFactory2::iid.o, (void**)&f2); PClassInfo c{}; bool trouve = false; std::string genre, editeur;
   for (int32_t i = 0; i < f->countClasses() && !trouve; i++) if (f->getClassInfo(i, &c) == kResultOk && !strcmp(c.category, "Audio Module Class")) { trouve = true; PClassInfo2 c2{}; if (f2 && f2->getClassInfo2(i, &c2) == kResultOk) { genre = c2.subCategories; editeur = c2.vendor; } }
-  if (!trouve) echouer("aucun effet dans ce fichier"); if (genre.find("Instrument") != std::string::npos && genre.find("Fx") == std::string::npos) echouer("instrument");
+  if (!trouve) echouer("aucun effet dans ce fichier"); auto dit = [&](const char* m) { return genre.find(m) != std::string::npos; }; instrument = dit("Instrument") && !dit("Fx");
+  // Sa fiche suffit presque toujours ; sinon, on regarde s'il attend du son ou seulement des notes.
+  auto classer = [&] { envoyer('K', "{\"instrument\":" + std::string(instrument ? "true" : "false") + ",\"nom\":" + json(c.name) + ",\"editeur\":" + json(editeur) + ",\"genre\":" + json(genre) + "}"); dormir(50); quitter(0); }; if (classement && (instrument || (dit("Fx") && !dit("Instrument") && !dit("Generator")))) classer();
   if (f->createInstance(c.cid, IComponent::iid.o, (void**)&composant) != kResultOk || !composant) echouer("création refusée");
   if (composant->initialize(hote) != kResultOk) echouer("démarrage refusé"); if (composant->queryInterface(IAudioProcessor::iid.o, (void**)&processeur) != kResultOk) echouer("pas de son");
   if (composant->queryInterface(IEditController::iid.o, (void**)&controleur) != kResultOk || !controleur) {
@@ -143,32 +150,35 @@ static void preparer(IPluginFactory* f) {
   }
   if (controleur) controleur->setComponentHandler(new Ecouteur);
   // Une entrée et une sortie stéréo ; les entrées annexes (sidechain) restent coupées.
-  int32_t ne = composant->getBusCount(0, 0), ns = composant->getBusCount(0, 1); if (!ns) echouer("pas de sortie"); if (!ne) echouer("instrument");
+  int32_t ne = composant->getBusCount(0, 0), ns = composant->getBusCount(0, 1); if (!ne) instrument = true; if (classement) classer(); if (!ns) echouer("pas de sortie");
   std::vector<uint64_t> ae(ne), as(ns); for (int i = 0; i < ne; i++) if (processeur->getBusArrangement(0, i, ae[i]) != kResultOk) ae[i] = 3; for (int i = 0; i < ns; i++) if (processeur->getBusArrangement(1, i, as[i]) != kResultOk) as[i] = 3;
-  auto de = ae, ds = as; ae[0] = as[0] = 3; if (processeur->setBusArrangements(ae.data(), ne, as.data(), ns) != kResultOk) processeur->setBusArrangements(de.data(), ne, ds.data(), ns);
-  BusInfo b{}; composant->getBusInfo(0, 0, 0, b); entreesCanaux = b.channelCount; composant->getBusInfo(0, 1, 0, b); sortiesCanaux = b.channelCount; for (int i = 0; i < ne; i++) composant->activateBus(0, 0, i, i == 0); for (int i = 0; i < ns; i++) composant->activateBus(0, 1, i, i == 0);
+  auto de = ae, ds = as; if (ne) ae[0] = 3; as[0] = 3; if (processeur->setBusArrangements(ae.data(), ne, as.data(), ns) != kResultOk) processeur->setBusArrangements(de.data(), ne, ds.data(), ns);
+  BusInfo b{}; if (ne) composant->getBusInfo(0, 0, 0, b); entreesCanaux = b.channelCount; b = {}; composant->getBusInfo(0, 1, 0, b); sortiesCanaux = b.channelCount; for (int i = 0; i < ne; i++) composant->activateBus(0, 0, i, i == 0); for (int i = 0; i < ns; i++) composant->activateBus(0, 1, i, i == 0); if (instrument) for (int i = 0, n = composant->getBusCount(1, 0); i < n; i++) composant->activateBus(1, 0, i, i == 0);
   ProcessSetup r{ horsLigne ? 2 : 0, 0, blocMax, debit }; if (processeur->setupProcessing(r) != kResultOk) echouer("débit refusé"); activer(true);
-  envoyer('O', "{\"nom\":" + json(c.name) + ",\"editeur\":" + json(editeur) + ",\"latence\":" + std::to_string(latence) + ",\"canaux\":[" + std::to_string(entreesCanaux) + "," + std::to_string(sortiesCanaux) + "],\"reglages\":" + std::to_string(controleur ? controleur->getParameterCount() : 0) + "}");
+  envoyer('O', "{\"nom\":" + json(c.name) + ",\"editeur\":" + json(editeur) + ",\"latence\":" + std::to_string(latence) + ",\"canaux\":[" + std::to_string(entreesCanaux) + "," + std::to_string(sortiesCanaux) + "],\"instrument\":" + (instrument ? "true" : "false") + ",\"reglages\":" + std::to_string(controleur ? controleur->getParameterCount() : 0) + "}");
 }
 
 /* ---------- le son, sur son propre fil ---------- */
-struct EnTete { double temps, tempo; uint32_t lecture, n; };
+struct EnTete { double temps, tempo; uint32_t lecture, n; }; // lecture : 1 le morceau joue · 2 des notes à la place du son (instrument)
+struct NoteRecue { uint32_t ou, joue; int32_t k; float v; uint32_t id, reste; };
 /** Lit les blocs et les ordres de Nexus Music jusqu'à ce qu'il ferme. */
 static void boucleSon() {
   Octets m; std::vector<std::vector<float>> e(std::max(entreesCanaux, 2)), s(std::max(sortiesCanaux, 2)); std::vector<float*> pe, ps; for (auto& x : e) { x.resize(blocMax); pe.push_back(x.data()); } for (auto& x : s) { x.resize(blocMax); ps.push_back(x.data()); }
-  auto entrants = new Changements, sortants = new Changements; int64_t ecoule = 0; std::vector<float> rendu(blocMax * 2);
+  auto entrants = new Changements, sortants = new Changements; auto notes = new Notes, sorties = new Notes; int64_t ecoule = 0; std::vector<float> rendu(blocMax * 2);
   for (;;) {
     uint32_t taille; if (!lire(&taille, 4) || !taille || taille > 256u << 20) break; m.resize(taille); if (!lire(m.data(), taille)) break; char type = (char)m[0]; const uint8_t* c = m.data() + 1;
     if (type == 'A') {
-      if (taille < 1 + sizeof(EnTete) || taille < 1 + sizeof(EnTete) + (size_t)((const EnTete*)c)->n * 8) continue; // bloc incomplet
-      EnTete h; memcpy(&h, c, sizeof h); int n = std::min<int>((int)h.n, blocMax); auto son = (const float*)(c + sizeof h);
-      for (auto& x : e) std::fill(x.begin(), x.end(), 0.f); if (entreesCanaux == 1) for (int i = 0; i < n; i++) e[0][i] = (son[i] + son[h.n + i]) * .5f; else { memcpy(e[0].data(), son, n * 4); memcpy(e[1].data(), son + h.n, n * 4); }
+      if (taille < 1 + sizeof(EnTete)) continue; EnTete h; memcpy(&h, c, sizeof h); const bool joue = h.lecture & 2; uint32_t nb = 0; if (joue && taille >= 1 + sizeof h + 8) memcpy(&nb, c + sizeof h, 4);
+      const size_t avant = sizeof h + (joue ? 8 + (size_t)nb * sizeof(NoteRecue) : (size_t)h.n * 8); if (taille < 1 + avant) continue; // bloc incomplet
+      int n = std::min<int>((int)h.n, blocMax); static std::vector<float> muet; if (joue && muet.size() < (size_t)h.n * 2) muet.resize((size_t)h.n * 2); auto son = joue ? muet.data() : (const float*)(c + sizeof h); notes->l.clear(); sorties->l.clear();
+      if (joue) for (uint32_t i = 0; i < nb; i++) { NoteRecue y; memcpy(&y, c + sizeof h + 8 + i * sizeof y, sizeof y); Event e{}; e.sampleOffset = std::min<int32_t>((int32_t)y.ou, n - 1); e.ppqPosition = h.temps + e.sampleOffset / debit * h.tempo / 60; e.flags = 1; if (y.joue) { e.type = Event::kNoteOnEvent; e.noteOn = { 0, (int16_t)y.k, 0.f, y.v, 0, (int32_t)y.id }; } else { e.type = Event::kNoteOffEvent; e.noteOff = { 0, (int16_t)y.k, 0.f, (int32_t)y.id, 0.f }; } notes->l.push_back(e); }
+      for (auto& x : e) std::fill(x.begin(), x.end(), 0.f); if (joue || !entreesCanaux) {} else if (entreesCanaux == 1) for (int i = 0; i < n; i++) e[0][i] = (son[i] + son[h.n + i]) * .5f; else { memcpy(e[0].data(), son, n * 4); memcpy(e[1].data(), son + h.n, n * 4); }
       entrants->vider(); sortants->vider(); { std::lock_guard g(verrouReglages); for (auto [id, v] : versEffet) { int32_t i, j; entrants->addParameterData(id, i)->addPoint(0, v, j); } versEffet.clear();
-        struct Point { uint32_t id, ou; double v; }; auto suite = c + sizeof h + (size_t)h.n * 8; for (size_t k = (taille - 1 - sizeof h - (size_t)h.n * 8) / sizeof(Point); k--; suite += sizeof(Point)) { Point y; memcpy(&y, suite, sizeof y); int32_t i, j; entrants->addParameterData(y.id, i)->addPoint(std::min<int32_t>((int32_t)y.ou, n - 1), y.v, j); versVue[y.id] = y.v; } }
-      ProcessContext x{}; x.state = ProcessContext::kProjectTimeMusicValid | ProcessContext::kTempoValid | ProcessContext::kTimeSigValid | ProcessContext::kBarPositionValid | ProcessContext::kContTimeValid | (h.lecture ? ProcessContext::kPlaying : 0);
+        struct Point { uint32_t id, ou; double v; }; auto suite = c + avant; for (size_t k = (taille - 1 - avant) / sizeof(Point); k--; suite += sizeof(Point)) { Point y; memcpy(&y, suite, sizeof y); int32_t i, j; entrants->addParameterData(y.id, i)->addPoint(std::min<int32_t>((int32_t)y.ou, n - 1), y.v, j); versVue[y.id] = y.v; } }
+      ProcessContext x{}; x.state = ProcessContext::kProjectTimeMusicValid | ProcessContext::kTempoValid | ProcessContext::kTimeSigValid | ProcessContext::kBarPositionValid | ProcessContext::kContTimeValid | (h.lecture & 1 ? ProcessContext::kPlaying : 0);
       x.sampleRate = debit; x.projectTimeMusic = h.temps; x.projectTimeSamples = (int64_t)(h.temps * 60 / h.tempo * debit); x.continousTimeSamples = ecoule; x.tempo = h.tempo; x.timeSigNumerator = x.timeSigDenominator = 4; x.barPositionMusic = floor(h.temps / 4) * 4; ecoule += n;
-      std::vector<AudioBusBuffers> be(composant->getBusCount(0, 0)), bs(composant->getBusCount(0, 1)); be[0].numChannels = entreesCanaux; be[0].canaux = pe.data(); bs[0].numChannels = sortiesCanaux; bs[0].canaux = ps.data();
-      ProcessData d; d.processMode = horsLigne ? 2 : 0; d.numSamples = n; d.numInputs = (int32_t)be.size(); d.numOutputs = (int32_t)bs.size(); d.inputs = be.data(); d.outputs = bs.data(); d.inputParameterChanges = entrants; d.outputParameterChanges = sortants; d.processContext = &x;
+      std::vector<AudioBusBuffers> be(composant->getBusCount(0, 0)), bs(composant->getBusCount(0, 1)); if (!be.empty()) { be[0].numChannels = entreesCanaux; be[0].canaux = pe.data(); } bs[0].numChannels = sortiesCanaux; bs[0].canaux = ps.data();
+      ProcessData d; d.processMode = horsLigne ? 2 : 0; d.numSamples = n; d.numInputs = (int32_t)be.size(); d.numOutputs = (int32_t)bs.size(); d.inputs = be.data(); d.outputs = bs.data(); d.inputParameterChanges = entrants; d.outputParameterChanges = sortants; d.processContext = &x; if (instrument) { d.inputEvents = notes; d.outputEvents = sorties; }
       tresult r; { std::lock_guard g(verrouSon); r = processeur->process(d); }
       if (r != kResultOk) { memcpy(rendu.data(), son, n * 4); memcpy(rendu.data() + n, son + h.n, n * 4); } else { memcpy(rendu.data(), s[0].data(), n * 4); memcpy(rendu.data() + n, s[sortiesCanaux > 1 ? 1 : 0].data(), n * 4); }
       envoyer('A', rendu.data(), n * 8);

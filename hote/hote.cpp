@@ -1,7 +1,7 @@
 // Fait tourner un effet VST3 dans un programme à part : s'il plante, Nexus Music reste ouvert.
 // Dialogue par l'entrée et la sortie standard : [taille u32][type u8][contenu].
 //   reçoit  P souris inventée (essais) · A bloc de son, et les réglages automatisés pendant ce bloc · E montrer la fenêtre · H la cacher · S demander les réglages · R remettre des réglages · N demander la liste des boutons
-//   Lancé avec « image », il ouvre l'effet hors de l'écran, envoie son image (I : largeur, hauteur, points) et s'arrête.
+//   Lancé avec « image », il ouvre l'effet hors de l'écran, envoie son image (I : largeur, hauteur, points) et s'arrête. Avec « genre », il dit seulement si c'est un instrument ou un effet (K).
 //   envoie  O prêt (JSON) · A son traité · S réglages · L nouvelle latence · D un réglage a changé · T un bouton tourné à la main · M « créer une automation » choisi au clic droit · N liste des boutons · F fenêtre fermée · G un fichier est tiré hors de la fenêtre (JSON) · g où en est la souris qui le tient · X erreur
 #define NOMINMAX
 #include <windows.h>
@@ -86,7 +86,7 @@ static void detourner(HMODULE m) {
 }
 
 static void ouvrirEffet(const wchar_t* chemin) {
-  HMODULE m = LoadLibraryExW(chemin, nullptr, LOAD_WITH_ALTERED_SEARCH_PATH); if (!m) echouer("chargement " + std::to_string(GetLastError())); if (!horsLigne && !portrait) detourner(m);
+  HMODULE m = LoadLibraryExW(chemin, nullptr, LOAD_WITH_ALTERED_SEARCH_PATH); if (!m) echouer("chargement " + std::to_string(GetLastError())); if (!horsLigne && !portrait && !classement) detourner(m);
   if (auto init = (bool(__stdcall*)())GetProcAddress(m, "InitDll")) init();
   auto fabrique = (IPluginFactory * (__stdcall*)()) GetProcAddress(m, "GetPluginFactory"); if (!fabrique) echouer("ce n'est pas un VST3"); preparer(fabrique());
 }
@@ -196,7 +196,7 @@ int wmain(int nb, wchar_t** a) {
   DuplicateHandle(GetCurrentProcess(), GetStdHandle(STD_INPUT_HANDLE), GetCurrentProcess(), &entree, 0, FALSE, DUPLICATE_SAME_ACCESS); DuplicateHandle(GetCurrentProcess(), GetStdHandle(STD_OUTPUT_HANDLE), GetCurrentProcess(), &sortie, 0, FALSE, DUPLICATE_SAME_ACCESS);
   FILE* x; freopen_s(&x, "NUL", "r", stdin); freopen_s(&x, "NUL", "w", stdout); HANDLE nul = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr); SetStdHandle(STD_OUTPUT_HANDLE, nul);
   SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX); SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); if (FAILED(OleInitialize(nullptr))) return 1;
-  debit = _wtof(a[2]); blocMax = _wtoi(a[3]); parent = (DWORD)_wtoi(a[4]); titre = a[5]; if (nb > 6) mere = (HWND)(uintptr_t)_wcstoui64(a[6], nullptr, 10); horsLigne = nb > 7 && !wcscmp(a[7], L"export"); portrait = nb > 7 && !wcscmp(a[7], L"image"); if (nb > 8) { etiquette = a[8]; if (auto i = etiquette.find(L'|'); i != std::wstring::npos) { refus = etiquette.substr(i + 1); etiquette.resize(i); } } cache = GetEnvironmentVariableW(L"NEXUS_MUSIC_ESSAI", nullptr, 0) > 0 || portrait; if (debit < 8000 || debit > 768000 || blocMax < 16 || blocMax > 8192) return 1;
+  debit = _wtof(a[2]); blocMax = _wtoi(a[3]); parent = (DWORD)_wtoi(a[4]); titre = a[5]; if (nb > 6) mere = (HWND)(uintptr_t)_wcstoui64(a[6], nullptr, 10); horsLigne = nb > 7 && !wcscmp(a[7], L"export"); portrait = nb > 7 && !wcscmp(a[7], L"image"); classement = nb > 7 && !wcscmp(a[7], L"genre"); if (nb > 8) { etiquette = a[8]; if (auto i = etiquette.find(L'|'); i != std::wstring::npos) { refus = etiquette.substr(i + 1); etiquette.resize(i); } } cache = GetEnvironmentVariableW(L"NEXUS_MUSIC_ESSAI", nullptr, 0) > 0 || portrait || classement; if (debit < 8000 || debit > 768000 || blocMax < 16 || blocMax > 8192) return 1;
   WNDCLASSW c{}; c.lpfnWndProc = proc; c.hInstance = GetModuleHandleW(nullptr); c.hCursor = LoadCursorW(nullptr, IDC_ARROW); c.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH); for (auto n : { L"NexusVst", L"NexusVue", L"NexusCourrier" }) { c.lpszClassName = n; RegisterClassW(&c); }
   courrier = CreateWindowExW(0, L"NexusCourrier", L"", WS_POPUP, 0, 0, 0, 0, HWND_MESSAGE, nullptr, c.hInstance, nullptr);
   ouvrirEffet(a[1]); if (portrait) { montrer(); if (!fenetre) TerminateProcess(GetCurrentProcess(), 2); SetTimer(courrier, 3, 350, nullptr); } else { SetTimer(courrier, 1, 40, nullptr); CloseHandle(CreateThread(nullptr, 0, filSon, nullptr, 0, nullptr)); }

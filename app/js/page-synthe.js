@@ -6,6 +6,7 @@ import { canalActif, valider, borne } from './modele.js';
 import { $, $$, creer, icone, rotatif, montrerBulle, cacherBulle } from './ui.js';
 import { ouvert } from './panneaux.js';
 import { ecouter, placer, enSon } from './bibliotheque.js';
+import { decibels } from './decibels.js';
 import { t, nombre } from './langue.js';
 
 let moteur, boite, cle = '', volet = 'principal', sale = true; const actuel = () => { const c = canalActif(); return estSynthe(c) ? c : null; };
@@ -40,7 +41,7 @@ const VOLETS = {
     carte('Enveloppe', [], toile('courbe-volume'), bouton('a', 'Attaque'), bouton('d', 'Déclin'), bouton('s', 'Maintien'), bouton('r', 'Relâche')),
     carte('Effets', [], bouton('sature', 'Saturation'), bouton('choeur', 'Chorus'), bouton('echo', 'Écho'), bouton('reverb', 'Réverb'), bouton('brillance', 'Brillance')),
     carte('Jeu', [coche('mono', 'Mono', 'Une seule note à la fois : idéal pour les basses et les glissades')], bouton('octave', 'Octave'), bouton('glisse', 'Glissé'), bouton('vibrato', 'Vibrato')),
-    carte('Sortie', [], deCanal('volume', 'Volume', 0, 1.25, .8, pourcent), deCanal('pan', 'Position', -1, 1, 0, (v) => (Math.abs(v) < .01 ? t('centre') : t(v < 0 ? '{n} % à gauche' : '{n} % à droite', { n: Math.round(Math.abs(v) * 100) })))),
+    carte('Sortie', [], deCanal('volume', 'Volume', 0, 1.25, 1, (v) => decibels(v)), deCanal('pan', 'Position', -1, 1, 0, (v) => (Math.abs(v) < .01 ? t('centre') : t(v < 0 ? '{n} % à gauche' : '{n} % à droite', { n: Math.round(Math.abs(v) * 100) })))),
   ],
   avance: () => [
     carte('Oscillateur 1', [choix('forme1', 'Forme de l’oscillateur 1')], bouton('voix', 'Voix'), bouton('desaccord', 'Désaccord'), bouton('largeur', 'Largeur')),

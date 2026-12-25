@@ -1,10 +1,12 @@
 // Playlist : les motifs et les sons posés sur des pistes, et la liste des motifs à gauche. C'est la piste qui porte les effets.
 import { etat, echantillons, quand, signaler, valider, motifActif, motifParId, longueur, finMorceau, ajouterMotif, supprimerMotif, nouvellePiste, nouveauClipAudio, trancherClip, diviserMotif, instruments, vitesse, identifiant, copieClip, borne, arrondi, PAS, TEMPS, MESURE } from './modele.js';
+import { decibels } from './decibels.js';
+import { enTemps } from './temps.js';
 import { t as tr, nombre } from './langue.js';
 import { $, $$, creer, icone, menu, fiche, curseur, souris, renommer, avis, trajet, automates, montrerBulle, cacherBulle } from './ui.js';
 import { cibleExiste, courseDe, hauteur, pliPour } from './automation.js';
 import { dessinerCourbe, hautDe, toucher, valeurDe } from './courbe.js';
-import { Toile, grilleAuto, ecartLisible, dessinerGrille, boiteRonde, dessinerRegle } from './toile.js';
+import { Toile, grilleAuto, ecartLisible, dessinerGrille, boiteRonde, dessinerTemps } from './toile.js';
 import { C, encre, corps, titre, trace, lisere } from './theme.js';
 import { dessinerOnde } from './formes.js';
 import { OUTILS } from './piano.js';
@@ -184,8 +186,8 @@ export class Playlist {
   }
   /** Nom, volume et fondus d'un son posé dans la playlist. */
   reglerClip(c, ancre) {
-    const nom = creer('input', { class: 'champ', maxlength: 60, 'aria-label': tr('Nom'), value: c.nom, onchange: () => { if (nom.value.trim()) c.nom = nom.value.trim(); valider('playlist'); } }), secondes = (v) => tr('{n} s', { n: nombre(v) }), bouge = () => { this.moteur.audioChange = true; this.vue.invalider(); }, finir = () => valider('playlist');
-    fiche(ancre, tr('Réglages du son'), nom, curseur({ nom: tr('Volume'), min: 0, max: 2, depart: 1, lire: () => c.v, ecrire: (v) => { c.v = v; bouge(); }, finir, texte: (v) => tr('{n} %', { n: Math.round(v * 100) }) }),
+    const nom = creer('input', { class: 'champ', maxlength: 60, 'aria-label': tr('Nom'), value: c.nom, onchange: () => { if (nom.value.trim()) c.nom = nom.value.trim(); valider('playlist'); } }), secondes = (v) => (v < 60 ? tr('{n} s', { n: nombre(v) }) : enTemps(v, 1)), bouge = () => { this.moteur.audioChange = true; this.vue.invalider(); }, finir = () => valider('playlist');
+    fiche(ancre, tr('Réglages du son'), nom, curseur({ nom: tr('Volume'), min: 0, max: 2, depart: 1, lire: () => c.v, ecrire: (v) => { c.v = v; bouge(); }, finir, texte: (v) => decibels(v, 1, 20) }),
       curseur({ nom: tr('Fondu au début'), min: 0, max: c.s, depart: 0, lire: () => c.fi, ecrire: (v) => { c.fi = Math.min(v, c.s - c.fo); bouge(); }, finir, texte: secondes }), curseur({ nom: tr('Fondu à la fin'), min: 0, max: c.s, depart: 0, lire: () => c.fo, ecrire: (v) => { c.fo = Math.min(v, c.s - c.fi); bouge(); }, finir, texte: secondes }));
   }
   coller({ t, rang = null }) {
@@ -314,7 +316,7 @@ export class Playlist {
     x.restore();
     x.fillStyle = C.panneau; x.fillRect(0, 0, l, REGLE); x.fillStyle = encre(.045); x.fillRect(0, 0, l, BANDE);
     if (b.active) { const a = Math.max(-20, this.x(b.debut)), z = Math.min(l + 20, this.x(b.fin)); if (z > a) { x.fillStyle = C.accent; boiteRonde(x, a, 2, z - a, BANDE - 4, 4); x.fill(); x.fillStyle = C.surAccent; for (const X of [a + 4, z - 6]) x.fillRect(X, 4.500, 2, BANDE - 9); if (z - a > 90) { x.font = `600 9.500px ${police}`; x.textBaseline = 'middle'; x.textAlign = 'center'; x.fillText(tr('Boucle'), (a + z) / 2, BANDE / 2 + .5); x.textAlign = 'left'; } } }
-    dessinerRegle(x, { gauche: 0, haut: BANDE, hauteur: REGLE - BANDE, l, px: this.px, sx: this.vue.sx, vitesse: vit }); x.fillStyle = encre(.1); x.fillRect(0, REGLE - 1, l, 1);
+    dessinerTemps(x, { haut: BANDE, hauteur: REGLE - BANDE, l, px: this.px, sx: this.vue.sx, vitesse: vit }); x.fillStyle = encre(.1); x.fillRect(0, REGLE - 1, l, 1);
   }
   suivre(tick, actif) {
     const X = this.x(tick), v = this.vue; this.tete.hidden = X < 0 || X > v.l; this.tete.classList.toggle('pale', !actif); if (!this.tete.hidden) this.tete.style.transform = `translateX(${X}px)`;

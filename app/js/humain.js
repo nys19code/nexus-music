@@ -55,7 +55,7 @@ export function ouvrirHumain(piano) {
     creer('p', {}, choisies.length ? t(notes.length > 1 ? '{n} notes choisies' : '1 note choisie', { n: notes.length }) : t('Toutes les notes de « {nom} »', { nom: canal.nom })),
     ligne('Décalage', 'temps', 1, (v) => (v ? t('± {n} ms', { n: Math.round(v * JEU / vitesse() * 1000) }) : t('Aucun'))), ligne('Force', 'force', .3, pourcent), ligne('Durée', 'duree', .2, pourcent),
     creer('div', { class: 'boutons-fiche' }, creer('button', { class: 'petit', 'data-humain': 'varier', 'data-aide': 'Un autre hasard, avec les mêmes niveaux (H)', onclick: varier }, t('Autre variation')), creer('span'), creer('button', { class: 'petit', 'data-humain': 'annuler', onclick: moi.annuler }, t('Annuler')), creer('button', { class: 'petit principal', 'data-humain': 'garder', onclick: () => fermerMenu() }, t('Appliquer'))));
-  boite.classList.add('fiche-humain'); boite.quandFerme = () => {
+  boite.classList.add('fiche-humain'); boite.echap = () => { moi.annule = true; }; boite.quandFerme = () => {
     encours = null; if (moi.perdu) return;
     if (moi.annule) for (const [n, x] of depart) Object.assign(n, x); else { jeu.retenir(niveaux); preferences.humain = niveaux; garderPreferences(); }
     piano.vue.invalider(); valider('notes');
