@@ -106,7 +106,7 @@
         <select id="genre-sons" aria-label="Genre de son"></select>
         <select id="source-sons" aria-label="D’où viennent les sons"></select>
         <button id="dossiers-sons" class="petit" aria-haspopup="menu" data-aide="Les dossiers et les packs montrés ici"><svg class="ic"><use href="#i-dossier"/></svg><span>Dossiers</span></button>
-        <button id="importer-son" class="petit" aria-haspopup="menu" aria-label="Importer" data-aide="Importer un drum pack ou un fichier audio"><svg class="ic"><use href="#i-fichier"/></svg><span>Importer</span></button>
+        <button id="importer-son" class="petit" aria-haspopup="menu" aria-label="Importer" data-aide="Importer un drum kit téléchargé ou un fichier audio"><svg class="ic"><use href="#i-fichier"/></svg><span>Importer</span></button>
       </div>
       <span class="commandes"><button class="rond agrandir" aria-pressed="false" data-aide="Agrandir ou réduire ce panneau"><svg class="ic"><use href="#i-agrandir"/></svg></button><button class="rond fermer" data-aide="Fermer ce panneau"><svg class="ic"><use href="#i-fermer"/></svg></button></span>
     </div>
@@ -125,6 +125,7 @@
   <section id="panneau-instruments" class="panneau mobile" data-zone="instruments" aria-labelledby="titre-instruments" hidden>
     <div class="outils"><h2 id="titre-instruments" data-aide="Glisser : déplacer le panneau, vers un bord pour l’y accrocher · Double-clic : le remettre à sa place">Instruments</h2><span class="commandes"><button class="rond agrandir" aria-pressed="false" data-aide="Agrandir ou réduire ce panneau"><svg class="ic"><use href="#i-agrandir"/></svg></button><button class="rond fermer" data-aide="Fermer ce panneau"><svg class="ic"><use href="#i-fermer"/></svg></button></span><input id="cherche-instruments" class="recherche" type="search" maxlength="60" spellcheck="false" placeholder="Chercher un instrument" aria-label="Chercher un instrument"><div class="bascule" id="rayon-instruments" role="radiogroup" aria-label="Instruments à montrer"><button role="radio" aria-checked="true" data-rayon-i="">Tous</button><button role="radio" aria-checked="false" data-rayon-i="synthe">Synthés</button></div></div>
     <div id="liste-instruments" role="region" aria-label="Instruments"></div>
+    <div id="pied-instruments"></div>
   </section>
 
   <section id="panneau-instrument" class="panneau mobile" data-zone="instrument" aria-labelledby="titre-instrument" hidden>

@@ -2,12 +2,13 @@
 import { etat, echantillons, reglagesEffets, charger, projetVide, nouveauCanal, changerSon, valider, signaler, nommer } from './modele.js';
 import { avis, dialogue } from './ui.js';
 import { sonParId } from './sons.js';
+import { instrumentsDuProjet, sonsDesInstruments, reprendreInstruments } from './instruments-perso.js';
 import { lireReglages } from './effets.js';
-import { wav24 } from './wav.js';
+import { wav24, enWav } from './wav.js';
 import { t } from './langue.js';
 
 const { pont } = window, TAILLE_MAX = 80 * 1024 * 1024;
-const cles = () => [...new Set([...etat.projet.canaux.map((c) => c.son), ...etat.projet.clips.map((c) => c.audio ?? '')].filter((s) => s.startsWith('fichier:')))];
+const cles = () => [...new Set([...etat.projet.canaux.map((c) => c.son), ...etat.projet.clips.map((c) => c.audio ?? ''), ...sonsDesInstruments()].filter((s) => s.startsWith('fichier:')))];
 /** Les réglages des plugins posés sur les pistes, à garder avec le projet. */
 const effets = () => Object.fromEntries(etat.projet.pistes.flatMap((p) => p.effets).filter((e) => reglagesEffets.has(e.id)).map((e) => [e.id, reglagesEffets.get(e.id)]));
 function reprendreEffets(l) { reglagesEffets.clear(); for (const [id, r] of Object.entries(l ?? {})) if (/^[\w-]{1,64}$/.test(id) && typeof r === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(r)) reglagesEffets.set(id, r); }
@@ -22,7 +23,7 @@ export function installerFichiers(lireContexte, finir) {
 export function garderBientot() { clearTimeout(attente); attente = setTimeout(garder, 900); }
 export function garder() {
   clearTimeout(attente); if (!pont || ferme) return Promise.resolve();
-  const contenu = JSON.stringify({ projet: etat.projet, chemin: etat.chemin, modifie: etat.modifie, sons: Object.fromEntries(cles().map((c) => [c, echantillons.get(c)?.nom])), effets: effets() });
+  const contenu = JSON.stringify({ projet: etat.projet, chemin: etat.chemin, modifie: etat.modifie, sons: Object.fromEntries(cles().map((c) => [c, echantillons.get(c)?.nom])), effets: effets(), instruments: instrumentsDuProjet() });
   return (occupe = occupe.then(() => pont.ecrireSession(contenu)).catch((e) => { console.error(e); avis(t('La sauvegarde automatique n’a pas pu se faire.')); }));
 }
 
@@ -36,7 +37,7 @@ export async function reprendreSession() {
   try {
     const s = JSON.parse(lu), manquants = [];
     for (const [cle, nom] of Object.entries(s.sons ?? {})) if (/^fichier:[0-9a-f]{40}$/.test(cle)) { const o = await pont.lireSon(cle.slice(8)); try { await recevoir(cle, nom, new Uint8Array(o), false); } catch { manquants.push(nom); } }
-    reprendreEffets(s.effets); charger(s.projet, { chemin: s.chemin ?? null, modifie: !!s.modifie });
+    reprendreInstruments(s.instruments); reprendreEffets(s.effets); charger(s.projet, { chemin: s.chemin ?? null, modifie: !!s.modifie });
     if (manquants.length) avis(t('Son introuvable : {nom}', { nom: manquants.join(', ') }));
     pont.rangerSons(cles().map((c) => c.slice(8))); return true;
   } catch (e) { console.error(e); avis(t('Le dernier projet n’a pas pu être rouvert.')); return false; }
@@ -56,8 +57,8 @@ async function fermer() {
 async function oublier() {
   clearTimeout(attente); let s = { projet: projetVide(), chemin: null, modifie: false, sons: {}, effets: {} };
   if (etat.chemin) try {
-    const { encours } = await pont.accueil.lire(), lu = await pont.lireProjet(encours.projet), { sons = {}, reglages = {}, ...projet } = JSON.parse(lu.contenu); for (const [cle, x] of Object.entries(sons)) if (/^fichier:[0-9a-f]{40}$/.test(cle)) await pont.ecrireSon(cle.slice(8), Uint8Array.fromBase64(x.donnees));
-    s = { projet: { ...projet, nom: lu.nom }, chemin: lu.chemin, modifie: false, sons: Object.fromEntries(Object.entries(sons).map(([cle, x]) => [cle, x.nom])), effets: reglages };
+    const { encours } = await pont.accueil.lire(), lu = await pont.lireProjet(encours.projet), { sons = {}, reglages = {}, instruments = {}, ...projet } = JSON.parse(lu.contenu); for (const [cle, x] of Object.entries(sons)) if (/^fichier:[0-9a-f]{40}$/.test(cle)) await pont.ecrireSon(cle.slice(8), Uint8Array.fromBase64(x.donnees));
+    s = { projet: { ...projet, nom: lu.nom }, chemin: lu.chemin, modifie: false, sons: Object.fromEntries(Object.entries(sons).map(([cle, x]) => [cle, x.nom])), effets: reglages, instruments };
   } catch (e) { console.info(e); } // fichier déplacé ou effacé : rien à retrouver
   await occupe; occupe = pont.ecrireSession(JSON.stringify(s)); await occupe; ferme = true;
 }
@@ -70,7 +71,7 @@ async function quitter() {
 export async function nouveau(projet = projetVide()) { if (!(await quitter())) return false; charger(projet); garderBientot(); return true; }
 
 /** Ce qu'on écrit dans le fichier : le projet, ses sons et les réglages de ses plugins. */
-function contenuFichier() { const sons = Object.fromEntries(cles().filter((c) => echantillons.has(c)).map((c) => { const e = echantillons.get(c); return [c, { nom: e.nom, donnees: e.octets.toBase64() }]; })); return JSON.stringify({ ...etat.projet, sons, reglages: effets() }); }
+function contenuFichier() { const sons = Object.fromEntries(cles().filter((c) => echantillons.has(c)).map((c) => { const e = echantillons.get(c); return [c, { nom: e.nom, donnees: e.octets.toBase64() }]; })); return JSON.stringify({ ...etat.projet, sons, reglages: effets(), instruments: instrumentsDuProjet() }); }
 export async function enregistrer(sous = false) {
   if (!pont) { avis(t('L’enregistrement marche dans l’application Windows.')); return false; }
   try {
@@ -98,13 +99,13 @@ export async function creerProjet(nom, garde = false) {
 async function prendre(r) {
   const p = JSON.parse(r.contenu), manquants = []; if (!Array.isArray(p?.canaux)) throw new Error('Ce fichier n’est pas un projet Nexus Music.');
   for (const [cle, s] of Object.entries(p.sons ?? {})) if (/^fichier:[0-9a-f]{40}$/.test(cle)) try { await recevoir(cle, String(s.nom ?? 'Son'), Uint8Array.fromBase64(s.donnees)); } catch { manquants.push(s?.nom); }
-  reprendreEffets(p.reglages); charger({ ...p, nom: r.nom }, { chemin: r.chemin }); garderBientot(); if (manquants.length) avis(t('Son illisible : {nom}', { nom: manquants.join(', ') })); return true;
+  reprendreInstruments(p.instruments); reprendreEffets(p.reglages); charger({ ...p, nom: r.nom }, { chemin: r.chemin }); garderBientot(); if (manquants.length) avis(t('Son illisible : {nom}', { nom: manquants.join(', ') })); return true;
 }
 
 /** Vrai tant que le canal porte le nom de son son : il change alors avec lui. Un nom tapé à la main reste. */
 export const nomAutomatique = (c) => [t(sonParId(c.son)?.nom ?? ''), echantillons.get(c.son)?.nom].includes(c.nom);
 /** Garde une copie du son avec le projet ; renvoie sa clé. */
-export async function garderSon(octets, nom) { const cle = 'fichier:' + [...new Uint8Array(await crypto.subtle.digest('SHA-1', octets))].map((b) => b.toString(16).padStart(2, '0')).join(''); if (!echantillons.has(cle)) await recevoir(cle, nom.slice(0, 40), octets); return cle; }
+export async function garderSon(octets, nom) { octets = enWav(octets); const cle = 'fichier:' + [...new Uint8Array(await crypto.subtle.digest('SHA-1', octets))].map((b) => b.toString(16).padStart(2, '0')).join(''); if (!echantillons.has(cle)) await recevoir(cle, nom.slice(0, 40), octets); return cle; }
 /** Garde le son, puis crée un canal ou change le son d'un canal. */
 async function poser(octets, titre, { remplacer = null, couleur } = {}) {
   const nom = titre.slice(0, 40), cle = await garderSon(octets, nom); if (remplacer && etat.projet.canaux.includes(remplacer)) { if (nomAutomatique(remplacer)) { remplacer.nom = nom; if (couleur) remplacer.couleur = couleur; } changerSon(remplacer, cle); } else { const c = nouveauCanal(cle, { nom, ...(couleur ? { couleur } : {}) }); etat.projet.canaux.push(c); etat.canal = c.id; }

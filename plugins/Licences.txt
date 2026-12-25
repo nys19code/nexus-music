@@ -1,0 +1,11 @@
+NEXUS MUSIC - COMPOSANTS FOURNIS
+
+Les plugins Diapason, VOX FX et MASTER sont livrés sans modification avec
+Nexus Music. Ils sont construits avec JUCE 8 (AGPLv3, ou licence JUCE) :
+  https://juce.com - https://github.com/juce-framework/JUCE
+
+Electron (licence MIT) et Chromium : voir LICENSE et LICENSES.chromium.html,
+dans le dossier de l'application.
+  https://www.electronjs.org
+
+VST est une marque déposée de Steinberg Media Technologies GmbH.

@@ -1,6 +1,12 @@
 # Nexus Music
 
-Un studio de musique pour Windows : la façon de travailler de FL Studio (des motifs qu'on assemble), dans une seule fenêtre claire et facile à prendre en main.
+Un studio de musique : la façon de travailler de FL Studio (des motifs qu'on assemble), dans une seule fenêtre claire et facile à prendre en main.
+
+## Installer
+
+**[Télécharger pour Windows](installateurs/Installer%20Nexus%20Music.exe?raw=true)** (Windows 10 ou 11, 64 bits), puis ouvrir le fichier. Pas besoin d'être administrateur. Windows peut afficher « Windows a protégé votre ordinateur », parce que l'application n'a pas de certificat payant : « Informations complémentaires », puis « Exécuter quand même ».
+
+Tout est là dès le départ : les sons et les 126 instruments de Nexus Music, et les effets Diapason (justesse de la voix), VOX FX et MASTER. Pour mettre à jour, il suffit de relancer un installateur plus récent : projets, sons et réglages sont gardés.
 
 https://github.com/user-attachments/assets/a0aef2ed-3375-4c12-99c2-6636c307b0c7
 
@@ -29,15 +35,17 @@ Les panneaux se déplacent en glissant leur titre (ou leur bouton) : près d'un 
 
 - **Channel rack** : un son par ligne, 16 pas par mesure. Volume, position, M (couper), S (isoler), force de chaque pas, swing, remplissage automatique.
 - **Piano roll** : poser, déplacer, allonger, couper et copier des notes. Aide aux gammes, accords en un clic, notes des autres sons en gris. La touche H rend le jeu plus humain : on règle le décalage, la force et la durée, sur la sélection ou sur toutes les notes du son.
-- **Playlist** : 24 pistes, et autant qu'on veut en plus. Motifs et fichiers audio côte à côte (forme d'onde, volume, fondus, coupe). Clic droit sur un motif : le diviser en un motif par instrument. Boucle sur un passage.
+- **Playlist** : 24 pistes, et autant qu'on veut en plus. Motifs et fichiers audio côte à côte (forme d'onde, volume, fondus, coupe). Chaque piste peut avoir sa couleur, reprise dans le mixage. Clic droit sur un motif : le diviser en un motif par instrument. Boucle sur un passage.
 - **Zoom** : la grille s'affine à mesure qu'on zoome, jusqu'à la milliseconde.
 - **Micro** : le bouton rouge lance la musique trois secondes avant le curseur ; à l'arrêt, la prise se pose dans la playlist, calée sur ce qu'on entendait.
 - **Instruments** : 126 instruments rangés par famille, tous calculés par l'application. Chacun a sa page, avec un clavier (souris, lettres du clavier, clavier MIDI) et ses réglages. Ce qu'on joue pendant l'enregistrement devient un motif dans la playlist.
+- **Ses propres instruments** : « Importer un instrument » accepte un dossier de notes enregistrées, un instrument `.sfz`, ou une description en texte (`instrument.json`), seule ou en archive. « Créer le mien à partir d’un modèle » en prépare un à modifier ; le [guide](exemples/Mon%20instrument/Guide.txt) explique tout (français et anglais). Un projet emporte les instruments qu'il utilise.
 - **Synthés** : 49 synthés (basses, leads, plucks, claviers, nappes, effets) avec leur page à boutons : quatre macros, filtre que l'on tire à la souris, enveloppe, effets, et un volet « Avancé » pour les oscillateurs et le mouvement. On tourne pendant que ça joue.
-- **Plugins** : les effets VST3 (64 bits) installés sur l'ordinateur se glissent sur une piste de la playlist, qui les applique à tout ce qu'elle joue. Chacun tourne dans son propre programme : s'il plante, la musique continue. Un son que l'on tire hors de la fenêtre d'un plugin (le « Drag to DAW » de VOX FX, par exemple) se pose sur une piste ou dans le channel rack ; si le fichier dit d'où il vient dans le morceau, il s'y colle. Les instruments VST ne sont pas pris en charge.
+- **Plugins** : les effets VST3 (64 bits), chacun avec son image, se glissent sur une piste de la playlist, qui les applique à tout ce qu'elle joue. Chacun tourne dans son propre programme : s'il plante, la musique continue. Un son que l'on tire hors de la fenêtre d'un plugin (le « Drag to DAW » de VOX FX, par exemple) se pose sur une piste ou dans le channel rack ; si le fichier dit d'où il vient dans le morceau, il s'y colle. « Importer un plugin » ajoute un effet téléchargé, en fichier ou en archive. Les instruments VST ne sont pas pris en charge.
 - **Automations** : clic droit sur un bouton (mixage, channel rack, instrument, synthé, plugin, volume général), « Créer une automation ». Une courbe se pose dans la playlist et tourne le bouton pendant la lecture, comme à l'export. Clic : ajouter un point ; tirer le milieu d'un trait : le plier ; double-clic : enlever un point ; le titre déplace le clip.
 - **Table de mixage** : une colonne par son, une par piste audio, et le Master.
-- **Bibliothèque** : les sons intégrés et ceux des dossiers de l'ordinateur, rangés par genre d'après leur nom. Import de drum packs (dossier ou `.zip`), filtres par style, recherche, écoute aux flèches, tempo et tonalité affichés. Un son se glisse sur une ligne du channel rack (il la remplace), à côté (il s'ajoute) ou sur une piste. Au premier lancement, `Documents\FL` est ajouté s'il existe.
+- **Bibliothèque** : les sons intégrés et ceux des dossiers de l'ordinateur, rangés par genre d'après leur nom. Les drum kits téléchargés s'ajoutent en les déposant dans la fenêtre (dossier, `.zip`, `.rar` ou `.7z`). Filtres par style, recherche, écoute aux flèches, tempo et tonalité affichés. Un son se glisse sur une ligne du channel rack (il la remplace), à côté (il s'ajoute) ou sur une piste. Au premier lancement, `Documents\FL` est ajouté s'il existe.
+- **Dossier Nexus Music**, dans Musique : les projets, et trois sous-dossiers (Plugins, Drum Kits, Instruments). Ce qu'on y range apparaît dans l'application.
 - **Paramètres** : thème clair ou sombre, couleur au choix, langue (français ou anglais), sortie et entrée son (on s'entend pendant l'essai du micro), débits, clavier MIDI.
 - Les sons de l'ordinateur ne sont jamais modifiés ; ceux que l'on utilise sont copiés dans le projet.
 - **Export** : le morceau, ou le passage en boucle, en WAV (24 bits) ou en MP3 (320 kbit/s). Il est calculé plus vite qu'en direct, avec les plugins et le mixage, exactement comme à l'écoute. Menu du projet, en haut à gauche.
@@ -75,6 +83,7 @@ npm run demarrer     # ouvre l'application
 npm run hote         # compile les programmes des plugins et du MP3 (outils C++ de Visual Studio)
 npm run essais       # essais complets, sans fenêtre ni son
 npm run fabriquer    # crée Application/Nexus Music.exe
+npm run installateur # crée installateurs/Installer Nexus Music.exe
 ```
 
 `node node_modules/electron/cli.js outils/raccourci.cjs` ajoute l’application au menu Démarrer.

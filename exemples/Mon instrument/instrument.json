@@ -1,0 +1,29 @@
+{
+  "format": "nexus-instrument",
+  "nom": "Mon instrument",
+  "auteur": "",
+  "couleur": "#55AB98",
+  "octave": 0,
+  "reglages": {
+    "forme1": "sawtooth",
+    "voix": 3,
+    "desaccord": 12,
+    "largeur": 0.6,
+    "sub": 0.3,
+    "coupure": 1400,
+    "resonance": 3,
+    "ouvre": 2600,
+    "chuteF": 0.4,
+    "a": 0.005,
+    "d": 0.5,
+    "s": 0.6,
+    "r": 0.3,
+    "choeur": 0.25,
+    "reverb": 0.2,
+    "niveau": 0.5
+  },
+  "macros": [
+    { "nom": "Lumière", "effets": { "coupure": 0.35, "ouvre": 0.15 } },
+    { "nom": "Espace", "effets": { "reverb": 0.4, "echo": 0.3 } }
+  ]
+}

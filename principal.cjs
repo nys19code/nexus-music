@@ -54,8 +54,9 @@ else {
   app.on('window-all-closed', () => app.quit()); // rien ne reste en arrière-plan
 }
 
+const musique = () => (essai ? donnees('Musique') : app.getPath('music')), perso = require('./perso.cjs')({ ipcMain, shell, musique, essai: !!essai }); app.whenReady().then(perso.preparer);
 const propre = (nom) => String(nom || 'Sans titre').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim() || 'Sans titre';
-const accueil = require('./accueil.cjs')({ ipcMain, shell, ecrire, propre, ext: EXT, essai: !!essai, fichier: () => donnees('accueil.json'), images: () => donnees('images'), session: () => donnees('session.json'), musique: () => (essai ? donnees('Musique') : app.getPath('music')) });
+const accueil = require('./accueil.cjs')({ ipcMain, shell, ecrire, propre, ext: EXT, essai: !!essai, fichier: () => donnees('accueil.json'), images: () => donnees('images'), session: () => donnees('session.json'), musique, sauter: perso.noms.map((n) => path.join(perso.racine(), n)) });
 ipcMain.handle('projet:enregistrer', async (_, { chemin, nom, contenu, titre, genre }) => {
   if (!chemin) {
     const r = await dialog.showSaveDialog(fenetre, { title: titre, defaultPath: path.join(app.getPath('music'), `${propre(nom)}.${EXT}`), filters: filtres(genre) });
@@ -96,6 +97,7 @@ ipcMain.handle('son:ecrire', async (_, id, octets) => { const f = son(id); await
 ipcMain.handle('son:ranger', async (_, gardes) => {
   for (const f of await fs.readdir(donnees('sons')).catch(() => [])) if (/^[0-9a-f]{40}$/.test(f) && !gardes.includes(f)) await fs.unlink(donnees('sons', f)).catch(() => {});
 });
-require('./bibliotheque.cjs')({ ipcMain, dialog, ecrire, fenetre: () => fenetre, liste: () => donnees('bibliotheque.json'), packs: () => donnees('packs'), depart: () => (essai ? null : path.join(app.getPath('documents'), 'FL')) });
-require('./effets.cjs')({ fenetre: () => fenetre, essai: !!essai });
+require('./bibliotheque.cjs')({ ipcMain, dialog, ecrire, fenetre: () => fenetre, liste: () => donnees('bibliotheque.json'), packs: () => donnees('packs'), perso, depart: () => (essai ? null : path.join(app.getPath('documents'), 'FL')) });
+require('./instruments.cjs')({ ipcMain, dialog, fenetre: () => fenetre, perso, modele: path.join(__dirname, 'exemples', 'Mon instrument') });
+require('./effets.cjs')({ fenetre: () => fenetre, essai: !!essai, perso, dialog, images: () => donnees('vignettes') });
 ipcMain.on('plein-ecran', () => fenetre?.setFullScreen(!fenetre.isFullScreen()));

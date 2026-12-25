@@ -10,8 +10,8 @@ import { choisirSon, deposerPacks, installerBibliotheque, ouvrirBibliotheque, qu
 import { installerDepot, viserSon, demarquer } from './glisser.js';
 import * as tirage from './tirage.js';
 import { installerMixeur, ouvrirMixeur, quitterMixeur, suivreMixeur } from './mixeur.js';
-import { installerPlugins, ouvrirPlugins } from './plugins.js';
-import { installerInstruments, ouvrirInstrument, ouvrirListe, pageOuverte, pageFermee, decalerClavier } from './instruments.js';
+import { deposerPlugins, installerPlugins, ouvrirPlugins } from './plugins.js';
+import { deposerInstruments, installerInstruments, ouvrirInstrument, ouvrirListe, pageOuverte, pageFermee, decalerClavier } from './instruments.js';
 import { installerJeu, frapper, jouer, lacher, recevoirMidi, jeu } from './jeu.js';
 import { ajouterEffet, boutonsDe, commander, effetMort, etatEffets, installerEffets, lireReglages, ouvrirEffets, relancerEffets } from './effets.js';
 import { basculerPrise, enregistre, installerEnregistrement, terminer } from './enregistrement.js';
@@ -139,15 +139,15 @@ addEventListener('keydown', (e) => {
 addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false }); // pas de zoom de la page entière
 
 /* ---------- fichiers déposés depuis Windows ---------- */
-{ // sur une piste : posés dans la playlist ; dans le channel rack : ajoutés, ou à la place d'un son ; un dossier ou un .zip : un drum pack
-  let survols = 0, cible = null; const etiquette = $('#depot'), cacher = () => { survols = 0; etiquette.hidden = true; demarquer(); };
+{ // sur une piste : posés dans la playlist ; dans le channel rack : ajoutés, ou à la place d'un son ; un dossier ou une archive : un drum kit, ou un plugin dans le panneau Plugins
+  let survols = 0, cible = null; const chez = (e, quoi) => !!document.elementFromPoint(e.clientX, e.clientY)?.closest(`#panneau-${quoi}, [data-onglet=${quoi}]`), etiquette = $('#depot'), cacher = () => { survols = 0; etiquette.hidden = true; demarquer(); };
   addEventListener('dragenter', (e) => { if (e.dataTransfer?.types.includes('Files')) { survols++; etiquette.hidden = false; } }); addEventListener('dragleave', () => { survols = Math.max(0, survols - 1); if (!survols) cacher(); });
   addEventListener('dragover', (e) => {
-    e.preventDefault(); if (!e.dataTransfer?.types.includes('Files')) return; const n = Math.max(1, e.dataTransfer.items.length), nom = t(n > 1 ? 'Fichiers audio' : 'Fichier audio'); cible = viserSon(e.clientX, e.clientY, { noms: Array.from({ length: n }, () => nom), couleur: '#559FC2', duree: MESURE });
-    $('span', etiquette).textContent = nom; $('small', etiquette).textContent = cible?.texte ?? t('Ajouter au channel rack'); etiquette.style.transform = `translate(${Math.min(e.clientX + 16, innerWidth - etiquette.offsetWidth - 8)}px, ${Math.min(e.clientY + 14, innerHeight - etiquette.offsetHeight - 8)}px)`;
+    e.preventDefault(); if (!e.dataTransfer?.types.includes('Files')) return; const n = Math.max(1, e.dataTransfer.items.length), nom = t(n > 1 ? 'Fichiers audio' : 'Fichier audio'); const plugin = chez(e, 'plugins'), instrument = chez(e, 'instruments'); cible = plugin || instrument ? (demarquer(), null) : viserSon(e.clientX, e.clientY, { noms: Array.from({ length: n }, () => nom), couleur: '#559FC2', duree: MESURE });
+    $('span', etiquette).textContent = plugin ? t('Plugin') : instrument ? t('Instrument') : nom; $('small', etiquette).textContent = plugin ? t('Importer ce plugin') : instrument ? t('Importer cet instrument') : cible?.texte ?? t('Ajouter au channel rack'); etiquette.style.transform = `translate(${Math.min(e.clientX + 16, innerWidth - etiquette.offsetWidth - 8)}px, ${Math.min(e.clientY + 14, innerHeight - etiquette.offsetHeight - 8)}px)`;
   });
   addEventListener('drop', async (e) => {
-    e.preventDefault(); const ici = cible; cible = null; cacher(); const tous = [...e.dataTransfer?.items ?? []].filter((x) => x.kind === 'file').map((x) => ({ fichier: x.getAsFile(), dossier: !!x.webkitGetAsEntry?.()?.isDirectory })), packs = tous.filter((x) => x.dossier || /\.zip$/i.test(x.fichier.name)).map((x) => x.fichier), sons = tous.map((x) => x.fichier).filter((f) => !packs.includes(f));
+    e.preventDefault(); const ici = cible, plugin = chez(e, 'plugins'), instrument = chez(e, 'instruments'); cible = null; cacher(); const tous = [...e.dataTransfer?.items ?? []].filter((x) => x.kind === 'file').map((x) => ({ fichier: x.getAsFile(), dossier: !!x.webkitGetAsEntry?.()?.isDirectory })), greffons = tous.filter((x) => plugin || /\.(vst3|dll|exe|msi)$/i.test(x.fichier.name)).map((x) => x.fichier), decrits = tous.filter((x) => !greffons.includes(x.fichier) && (instrument || /\.(sfz|json)$/i.test(x.fichier.name))).map((x) => x.fichier), packs = tous.filter((x) => !greffons.includes(x.fichier) && !decrits.includes(x.fichier) && (x.dossier || /\.(zip|rar|7z)$/i.test(x.fichier.name))).map((x) => x.fichier), sons = tous.map((x) => x.fichier).filter((f) => !packs.includes(f) && !greffons.includes(f) && !decrits.includes(f)); if (greffons.length) await deposerPlugins(greffons); if (decrits.length) await deposerInstruments(decrits);
     if (sons.length) { if (ici?.genre === 'piste') { const l = await fichiers.lireAudio(sons); if (l.length) playlist.poserAudio(l, ici); } else if (await fichiers.importer(sons, ici?.canal ?? null)) actions.ouvrir('rack'); } if (packs.length) await deposerPacks(packs);
   });
 }

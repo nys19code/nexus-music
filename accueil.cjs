@@ -16,7 +16,7 @@ function resumer(p) {
 /** Les tags : un nom et une couleur, partagés par tous les projets. */
 const tagsLus = (l) => (Array.isArray(l) ? l : []).filter((x) => objet(x) && cle(x.id)).slice(0, 200).map((x) => ({ id: x.id, nom: nomSur(x.nom, 'Tag').slice(0, 24), couleur: teinte(x.couleur) ? x.couleur : '#8A8A91' }));
 
-module.exports = function installerAccueil({ ipcMain, shell, ecrire, propre, ext, essai, fichier, images, musique, session }) {
+module.exports = function installerAccueil({ ipcMain, shell, ecrire, propre, ext, essai, fichier, images, musique, session, sauter = [] }) {
   let c = null; const memes = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
   const charger = async () => {
     if (c) return c; let l = {}; try { l = JSON.parse(await fs.readFile(fichier(), 'utf8')); } catch { /* première ouverture */ }
@@ -35,7 +35,7 @@ module.exports = function installerAccueil({ ipcMain, shell, ecrire, propre, ext
   }
   /** Les projets rangés dans le dossier Musique de Windows sont trouvés tout seuls. */
   async function chercher() {
-    const trouves = [], voir = async (d, n) => { for (const e of await fs.readdir(d, { withFileTypes: true }).catch(() => [])) { if (e.name.startsWith('.') || trouves.length > 2000) continue; const f = path.join(d, e.name); if (e.isDirectory()) { if (n < PROFONDEUR) await voir(f, n + 1); } else if (e.isFile() && path.extname(e.name).toLowerCase() === `.${ext}`) trouves.push(f); } }; await voir(musique(), 0);
+    const trouves = [], voir = async (d, n) => { for (const e of await fs.readdir(d, { withFileTypes: true }).catch(() => [])) { if (e.name.startsWith('.') || trouves.length > 2000) continue; const f = path.join(d, e.name); if (e.isDirectory()) { if (n < PROFONDEUR && !sauter.some((x) => memes(x, f))) await voir(f, n + 1); } else if (e.isFile() && path.extname(e.name).toLowerCase() === `.${ext}`) trouves.push(f); } }; await voir(musique(), 0);
     for (const f of trouves) if (!c.projets.some((p) => memes(p.chemin, f)) && !c.oublies.some((x) => memes(x, f))) await noter(f).then((p) => { if (!p.resume) c.projets.splice(c.projets.indexOf(p), 1); }).catch(() => { c.projets = c.projets.filter((p) => !memes(p.chemin, f)); });
   }
   async function lire() {

@@ -23,12 +23,13 @@ function colonne({ genre, objet, liste, nom, couleur, lire, ecrire }) {
   return { e, actualiser() { montrer(); position?.dessiner(); ms.forEach((b, i) => b.setAttribute('aria-pressed', objet[i ? 'solo' : 'muet'])); if (objet) e.classList.toggle('eteint', eteint(objet, liste)); e.classList.toggle('choisi', genre === 'son' && objet === canalActif()); },
     mesurer() { const n = objet ? moteur.niveauDe(objet.id) : moteur.niveau(), avant = vu; vu = Math.max(n, vu * .9); if (vu < .001) vu = 0; if (vu !== avant) { niveau.style.transform = `scaleY(${Math.min(1, Math.sqrt(vu))})`; niveau.classList.toggle('rouge', n > .98); } } };
 }
+const couleurDe = (x) => x.couleur ?? etat.projet.clips.find((c) => c.audio && c.piste === x.id).couleur; // la couleur de la piste, sinon celle de son premier son
 function dessiner() {
   if (!ouvert('mixeur')) return; const p = etat.projet, audio = p.pistes.filter((x) => p.clips.some((c) => c.audio && c.piste === x.id));
-  const s = JSON.stringify([p.canaux.map((c) => [c.id, c.nom, c.couleur]), audio.map((x) => [x.id, x.nom]), document.documentElement.lang]), memes = colonnes.length && colonnes.objets === [...p.canaux, ...audio].length && s === signature && colonnes.projet === p;
+  const s = JSON.stringify([p.canaux.map((c) => [c.id, c.nom, c.couleur]), audio.map((x) => [x.id, x.nom, couleurDe(x)]), document.documentElement.lang]), memes = colonnes.length && colonnes.objets === [...p.canaux, ...audio].length && s === signature && colonnes.projet === p;
   if (!memes) {
     signature = s; const lien = (o) => ({ objet: o, nom: o.nom, lire: () => o.volume, ecrire: (v) => { o.volume = v; } });
-    colonnes = [...p.canaux.map((c) => colonne({ genre: 'son', liste: p.canaux, couleur: c.couleur, ...lien(c) })), ...audio.map((x) => colonne({ genre: 'audio', liste: p.pistes, couleur: p.clips.find((c) => c.audio && c.piste === x.id).couleur, ...lien(x) })), colonne({ genre: 'master', nom: t('Master'), couleur: 'var(--texte)', lire: () => p.maitre, ecrire: (v) => { p.maitre = v; } })];
+    colonnes = [...p.canaux.map((c) => colonne({ genre: 'son', liste: p.canaux, couleur: c.couleur, ...lien(c) })), ...audio.map((x) => colonne({ genre: 'audio', liste: p.pistes, couleur: couleurDe(x), ...lien(x) })), colonne({ genre: 'master', nom: t('Master'), couleur: 'var(--texte)', lire: () => p.maitre, ecrire: (v) => { p.maitre = v; } })];
     colonnes.objets = p.canaux.length + audio.length; colonnes.projet = p; const maitre = colonnes.at(-1).e, x = $('.colonnes', boite)?.scrollLeft ?? 0;
     boite.replaceChildren(creer('div', { class: 'colonnes' }, ...colonnes.slice(0, p.canaux.length).map((c) => c.e), ...(audio.length ? [creer('div', { class: 'groupe-colonnes' }, creer('small', {}, t('Audio')), ...colonnes.slice(p.canaux.length, -1).map((c) => c.e))] : [])), maitre); $('.colonnes', boite).scrollLeft = x;
   }

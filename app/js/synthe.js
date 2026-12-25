@@ -88,7 +88,7 @@ export const RECETTES = {
   montee: { voix: 5, desaccord: 25, largeur: .9, niveau1: .247, souffle: .75, elan: [-2400, 1.4], a: 1.6, d: .5, s: 1, r: .5, coupure: 260, ouvre: 9500, monteF: 2.6, chuteF: 4, resonance: 6, reverb: .35, niveau: .52, macros: [['Durée', { a: .25, monteF: .35 }], ['Vent', { souffle: .4 }], MORD, ESPACE] },
   zap: { voix: 1, niveau1: .7, forme2: 'square', niveau2: .3, elan: [4200, .07], a: .002, d: .45, s: 0, r: .2, coupure: 1500, ouvre: 9000, chuteF: .14, resonance: 6, sature: .3, echo: .3, reverb: .25, niveau: .42, macros: [CLAIR, LONG, MORD, ESPACE] },
 };
-const COMMUNES = [CLAIR, BOUGE, MORD, ESPACE];
+export const COMMUNES = [CLAIR, BOUGE, MORD, ESPACE];
 export const macros = (id) => RECETTES[id]?.macros ?? COMMUNES;
 
 /* ---------- lire et changer les réglages d'un canal ---------- */

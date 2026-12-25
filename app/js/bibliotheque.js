@@ -3,7 +3,9 @@ import { SONS, sonParId } from './sons.js';
 import { RAYONS, NOMS_STYLES, rayonDe, debutCommun, lireNom, nommer, stylesDuPack, stylesDuSon } from './classement.js';
 import { preferences, garderPreferences } from './preferences.js';
 import { etat, echantillons, quand, nouveauCanal, changerSon, valider, vitesse, RACINE, MESURE } from './modele.js';
-import { $, $$, creer, icone, menu, avis } from './ui.js';
+import { $, $$, creer, icone, menu, avis, dialogue } from './ui.js';
+import { enWav } from './wav.js';
+import { preparer } from './instruments-perso.js';
 import { tenir, viserSon, demarquer, preparerRack } from './glisser.js';
 import { ouvert, ouvrir, fermer, retablir, etatPanneaux } from './panneaux.js';
 import { EN, t, langueActive } from './langue.js';
@@ -38,7 +40,7 @@ function trouves() { const m = simple(cherche).split(/\s+/).filter(Boolean); ret
 /* ---------- écoute ---------- */
 async function charger(s) {
   let m = memoire.get(s.cle); if (m) return m;
-  const octets = new Uint8Array(await biblio.son(s.dossier, s.rel)); m = { octets, tampon: await moteur.ctx.decodeAudioData(octets.slice().buffer) };
+  const octets = enWav(new Uint8Array(await biblio.son(s.dossier, s.rel))); m = { octets, tampon: await moteur.ctx.decodeAudioData(octets.slice().buffer) };
   memoire.set(s.cle, m); if (memoire.size > 24) memoire.delete(memoire.keys().next().value); return m;
 }
 function arreter() { demande++; moteur.toutCouper((v) => v.canal === 'libre'); if (ecoute) { clearTimeout(ecoute.fin); ecoute = null; marquer(); } }
@@ -47,7 +49,8 @@ export async function ecouter(s, relancer = false) {
   const meme = ecoute?.cle === s.cle; arreter(); if (meme && !relancer) return; const moi = demande, libre = { id: 'libre', libre: true, son: s.cle }; let duree;
   moteur.reveiller();
   if (s.integre) {
-    const suite = s.integre.famille === 'Batterie' ? [[0, 0, .5]] : ['Basses', 'Basses synthé'].includes(s.integre.famille) ? [[0, 0, .3], [0, .34, .3], [3, .68, .5]] : [[0, 0, .3], [4, .17, .3], [7, .34, .3], [12, .51, .7]], x = moteur.ctx.currentTime + .01;
+    if (s.integre.perso) { try { await preparer(s.integre); } catch (e) { console.info(e); if (moi === demande) avis(t('Son illisible : {nom}', { nom: s.nom })); return; } if (moi !== demande) return; }
+    const suite = s.integre.famille === 'Batterie' ? [[0, 0, .5]] : ['Basses', 'Basses synthé'].includes(s.integre.famille) || s.integre.octave < -1 ? [[0, 0, .3], [0, .34, .3], [3, .68, .5]] : [[0, 0, .3], [4, .17, .3], [7, .34, .3], [12, .51, .7]], x = moteur.ctx.currentTime + .01;
     for (const [k, d, l] of suite) moteur.note(libre, RACINE + k, .8, x + d, l); duree = suite.at(-1)[1] + suite.at(-1)[2];
   } else {
     let m; try { m = await charger(s); } catch (e) { console.info(e); if (moi === demande) avis(t('Son illisible : {nom}', { nom: s.nom })); return; }
@@ -61,6 +64,7 @@ export async function ecouter(s, relancer = false) {
 export async function placer(s, canal = null, dire = true) {
   const avant = canal?.nom;
   try {
+    if (s.integre?.perso) await preparer(s.integre);
     if (!s.integre) { const { octets } = await charger(s); await ajouterSon(octets, s.nom, { remplacer: canal, couleur: s.couleur }); }
     else if (canal) { if (nomAutomatique(canal)) { canal.nom = t(s.integre.nom); canal.couleur = s.integre.couleur; } changerSon(canal, s.integre.id); valider('canaux', 'canal'); }
     else { const c = nouveauCanal(s.integre.id); etat.projet.canaux.push(c); etat.canal = c.id; valider('canaux', 'canal'); }
@@ -88,15 +92,22 @@ export function glisserSon(e, s, panneau) {
 }
 async function poserSurPiste(s, cible) { try { const { octets } = await charger(s); actions.poserAudio([{ cle: await garderSon(octets, s.nom), nom: s.nom, couleur: s.couleur }], cible); } catch (e) { console.info(e); avis(t('Son illisible : {nom}', { nom: s.nom })); } }
 
-/* ---------- drum packs ---------- */
-const REFUS = { format: 'Choisis un dossier ou un fichier .zip.', vide: 'Aucun fichier audio dans ce pack.', protege: 'Ce fichier .zip est protégé par un mot de passe.', illisible: 'Ce pack n’a pas pu être lu.' };
+/* ---------- drum kits ---------- */
+const REFUS = { format: 'Choisis un dossier, ou une archive .zip, .rar ou .7z.', vide: 'Aucun son dans ce kit. Pour un plugin, dépose-le dans le panneau Plugins.', protege: 'Cette archive est protégée par un mot de passe. Décompresse-la, puis importe le dossier.', lourd: 'Cette archive est trop lourde (4 Go au plus). Décompresse-la, puis ajoute le dossier avec « Dossiers ».', place: 'Il n’y a plus assez de place sur le disque.', rar: 'Windows n’a pas pu ouvrir cette archive. Décompresse-la avec WinRAR ou 7-Zip, puis importe le dossier.', illisible: 'Ce kit n’a pas pu être lu.' };
 /** Range un pack qui vient d'être importé et montre ses sons. */
 function recevoirPack(r) {
-  if (!r) return; if (r.erreur) return void avis(t(REFUS[r.erreur] ?? REFUS.illisible)); lu = true; ranger(r.liste); const d = dossiers.find((x) => x.dossier === r.pack); source = `${r.pack}|${d.nom}`; if (caches.delete(source) && preferences.packsCaches) { preferences.packsCaches = [...caches]; garderPreferences(); trier(); }
+  if (!r) return; if (r.erreur) return void dialogue(t('Drum kit non importé'), t(REFUS[r.erreur] ?? REFUS.illisible), [[t('OK'), '', true]]); lu = true; ranger(r.liste); const d = dossiers.find((x) => x.dossier === r.pack); source = `${r.pack}|${d.nom}`; if (caches.delete(source) && preferences.packsCaches) { preferences.packsCaches = [...caches]; garderPreferences(); trier(); }
   rayon = style = ''; cherche = $('#cherche-sons').value = ''; montres = PAGE; ouvrir('biblio'); dessinerBibliotheque(); avis(t('« {nom} » ajouté : {n} sons', { nom: d.nom, n: d.fichiers.length }));
 }
-export async function importerPack(zip) { try { recevoirPack(await biblio?.importerPack({ titre: t('Importer un drum pack'), genre: t('Fichier .zip'), zip })); } catch (e) { console.error(e); avis(t(REFUS.illisible)); } }
-export async function deposerPacks(liste) { for (const f of liste) try { recevoirPack(await biblio?.packDepose(f)); } catch (e) { console.error(e); avis(t(REFUS.illisible)); } }
+let imports = 0;
+/** Pendant un import, le bouton le dit : une grosse archive prend un moment. */
+async function pendant(faire) { imports++; dessinerImport(); try { await recevoirPack(await faire()); } catch (e) { console.error(e); avis(t(REFUS.illisible)); } finally { imports--; dessinerImport(); } }
+function dessinerImport() { for (const b of $$('#importer-son, #premier-kit button')) { b.disabled = imports > 0; const s = $('span', b); if (s) s.textContent = imports ? t('Import en cours…') : t(b.id ? 'Importer' : 'Ajouter un drum kit'); } }
+export const importerPack = (zip) => pendant(() => biblio?.importerPack({ titre: t('Importer un drum kit'), genre: t('Archives'), zip }));
+export async function deposerPacks(liste) { for (const f of liste) await pendant(() => biblio?.packDepose(f)); }
+const choixImport = () => [{ nom: t('Un drum kit téléchargé (.zip, .rar, .7z)…'), faire: () => importerPack(true) }, { nom: t('Un drum kit (dossier)…'), faire: () => importerPack(false) }];
+/** Tant qu'aucun kit n'a été ajouté, une carte dit comment faire. */
+const premierKit = () => creer('aside', { id: 'premier-kit' }, creer('p', {}, creer('b', {}, t('Ajoute tes drum kits')), t('Glisse ici un kit téléchargé : un dossier, ou une archive .zip, .rar ou .7z.')), creer('button', { class: 'petit', 'aria-haspopup': 'menu', onclick: (e) => menu(e.currentTarget, choixImport()) }, creer('span', {}, t(imports ? 'Import en cours…' : 'Ajouter un drum kit'))));
 
 /* ---------- affichage ---------- */
 function ligne(s) {
@@ -110,8 +121,7 @@ export function dessinerBibliotheque() {
   const nb = Map.groupBy(l, (s) => s.rayon); $('#rayons').replaceChildren(bouton('', t('Tout'), l.length), ...RAYONS.filter((r) => nb.has(r.nom) || r.nom === rayon).map((r) => bouton(r.nom, t(r.nom), nb.get(r.nom)?.length ?? 0)));
   const genre = $('#genre-sons'); genre.replaceChildren(creer('option', { value: '' }, t('{nom} ({n})', { nom: t('Tout'), n: l.length })), ...RAYONS.filter((r) => nb.has(r.nom) || r.nom === rayon).map((r) => creer('option', { value: r.nom }, t('{nom} ({n})', { nom: t(r.nom), n: nb.get(r.nom)?.length ?? 0 })))); genre.value = rayon;
   const fin = vus.length > montres ? [creer('button', { class: 'petit suite-sons', onclick: () => { montres += PAGE; dessinerBibliotheque(); } }, t('Afficher la suite ({n})', { n: vus.length - montres }))] : !vus.length ? [creer('p', { class: 'vide' }, t('Aucun son trouvé'))] : [];
-  if (lu && !dossiers.length && !cherche) fin.push(creer('button', { class: 'petit suite-sons', onclick: ajouterDossier }, t('Ajouter un dossier de sons…')));
-  $('#sons').replaceChildren(...vus.slice(0, montres).map(ligne), ...fin); marquer();
+  $('#sons').replaceChildren(...(lu && biblio && !cherche && !remplace && !dossiers.some((d) => d.perso || d.pack) ? [premierKit()] : []), ...vus.slice(0, montres).map(ligne), ...fin); marquer();
   const choix = $('#source-sons'), groupes = dossiers.map((d) => { const packs = [...new Set(visibles.filter((f) => f.dossier === d.dossier).map((f) => f.pack))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })); return creer('optgroup', { label: d.absent ? t('{nom} (débranché)', { nom: d.nom }) : d.nom }, ...packs.map((p) => creer('option', { value: `${d.dossier}|${p}` }, p))); });
   choix.replaceChildren(creer('option', { value: '' }, t('Tous les sons')), caches.has(NEXUS) ? '' : creer('option', { value: NEXUS }, t('Sons Nexus')), ...groupes.filter((g) => g.children.length || g.label !== FL)); choix.value = source; if (choix.selectedIndex < 0) { source = ''; return dessinerBibliotheque(); }
   dessinerStyles();
@@ -137,11 +147,13 @@ function ouvrirPacks() {
   d.addEventListener('close', () => { d.remove(); $('#choisir-packs')?.focus(); }); d.addEventListener('pointerdown', (e) => { if (e.target === d) d.close(); }); document.body.append(d); d.showModal();
 }
 async function relire(liste) { try { const l = await liste; if (l) { ranger(l); lu = true; dessinerBibliotheque(); } } catch (e) { console.error(e); } }
+/** Les sons déjà utilisés dans un projet sont copiés avec lui : il ne perd rien. */
+async function jeterKit(d) { if (await dialogue(t('Mettre ce kit à la corbeille ?'), t('« {nom} » quitte ton dossier Drum Kits. Les projets qui utilisent ses sons les gardent.', { nom: d.nom }), [[t('Annuler'), ''], [t('Mettre à la corbeille'), 'oui', true]]) === 'oui') { arreter(); source = ''; await relire(biblio.retirer(d.dossier)); } }
 const ajouterDossier = () => { source = ''; return relire(biblio?.ajouter({ titre: t('Ajouter un dossier de sons…') })); };
 
 /** Ouvre la bibliothèque ; avec un canal, pour changer son son. */
 export function choisirSon(canal = null) {
-  remplace = canal; const s = canal && sonParId(canal.son); if (s) { rayon = RAYONS.find((r) => r.elements.includes(s.element)).nom; source = style = ''; cherche = $('#cherche-sons').value = ''; montres = PAGE; }
+  remplace = canal; const s = canal && sonParId(canal.son); if (s) { rayon = RAYONS.find((r) => r.elements.includes(s.element))?.nom ?? ''; source = style = ''; cherche = $('#cherche-sons').value = ''; montres = PAGE; }
   ouvertePour = !!canal && !ouvert('biblio'); ouvrir('biblio'); dessinerBibliotheque(); if (s) $('#sons .choisi')?.scrollIntoView({ block: 'nearest' });
 }
 export function ouvrirBibliotheque() { dessinerBibliotheque(); relire(biblio?.lire()); } // relit les dossiers à chaque ouverture
@@ -153,8 +165,8 @@ export function installerBibliotheque(m, a) {
   champ.addEventListener('keydown', (e) => { if (e.key === 'Escape') { champ.value = ''; champ.dispatchEvent(new Event('input')); champ.blur(); } if (e.key === 'ArrowDown') { e.preventDefault(); $('#sons .ecouter')?.focus(); } });
   $('#source-sons').addEventListener('change', (e) => { source = e.target.value; if (source && source !== NEXUS) rayon = ''; montres = PAGE; dessinerBibliotheque(); e.target.blur(); });
   const importerFichiers = () => { const i = $('#fichiers-audio'), canal = remplace; i.multiple = !canal; i.value = ''; i.onchange = async () => { if (await importer([...i.files], canal)) ouvrir('rack'); }; i.click(); };
-  $('#importer-son').addEventListener('click', (e) => menu(e.currentTarget, [{ nom: t('Un drum pack (dossier)…'), faire: () => importerPack(false) }, { nom: t('Un drum pack (.zip)…'), faire: () => importerPack(true) }, '-', { nom: t('Un fichier audio…'), faire: importerFichiers }]));
-  $('#dossiers-sons').addEventListener('click', (e) => menu(e.currentTarget, [{ nom: t('Choisir les packs…'), faire: ouvrirPacks }, { nom: t('Ajouter un dossier de sons…'), faire: ajouterDossier }, dossiers.length ? '-' : null, ...dossiers.map((d) => ({ nom: t('Retirer « {nom} » de la liste', { nom: d.nom }), faire: () => relire(biblio.retirer(d.dossier)) }))]));
+  $('#importer-son').addEventListener('click', (e) => menu(e.currentTarget, [...choixImport(), '-', { nom: t('Un fichier audio…'), faire: importerFichiers }, '-', { nom: t('Ouvrir mon dossier « Drum Kits »'), faire: () => window.pont?.perso.ouvrir('kits') }]));
+  $('#dossiers-sons').addEventListener('click', (e) => menu(e.currentTarget, [{ nom: t('Choisir les packs…'), faire: ouvrirPacks }, { nom: t('Ajouter un dossier de sons…'), faire: ajouterDossier }, dossiers.length ? '-' : null, ...dossiers.filter((d) => !d.perso).map((d) => ({ nom: t('Retirer « {nom} » de la liste', { nom: d.nom }), faire: () => relire(biblio.retirer(d.dossier)) })), dossiers.some((d) => d.perso) ? '-' : null, ...dossiers.filter((d) => d.perso && !d.seuls).map((d) => ({ nom: t('Mettre « {nom} » à la corbeille…', { nom: d.nom }), faire: () => jeterKit(d) }))]));
   $('#genre-sons').addEventListener('change', (e) => { rayon = e.target.value; montres = PAGE; dessinerBibliotheque(); $('#sons').scrollTop = 0; e.target.blur(); });
   $('#sons').addEventListener('pointerdown', (e) => { const l = e.target.closest('.son'); if (l) glisserSon(e, sonDe(l.dataset.son), 'biblio'); });
   $('#sons').addEventListener('keydown', (e) => { // flèches : passer d'un son à l'autre en les écoutant

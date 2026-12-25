@@ -1,6 +1,7 @@
 // Moteur audio : programme les notes un peu en avance sur l'horloge du son, pour un rythme exact même si l'écran est occupé.
 import { etat, echantillons, motifParId, motifActif, longueur, finMorceau, vitesse, reglage, PAS, TEMPS, MESURE, RACINE } from './modele.js';
 import { sonParId, tamponDe, sonTenu } from './sons.js';
+import { jouerZones } from './echantillonneur.js';
 import { estSynthe, jouerSynthe, valeurs } from './synthe.js';
 import { actives, canalA, jouee, maitreA, pisteA, RIEN } from './automation.js';
 
@@ -111,7 +112,7 @@ export class Moteur {
   /** Calcule d'avance les sons du projet, pour ne pas ralentir la lecture. */
   *prechauffe() {
     for (const c of etat.projet.canaux) {
-      const s = sonParId(c.son); if (!s || s.sorte === 'tenu') continue;
+      const s = sonParId(c.son); if (!s || !['coup', 'corde'].includes(s.sorte)) continue;
       const touches = new Set([RACINE]), o = reglage(c, 'octave') * 12; for (const m of etat.projet.motifs) for (const n of m.notes[c.id] ?? []) touches.add(n.k);
       for (const k of s.sorte === 'coup' ? [RACINE] : touches) { tamponDe(this.ctx, s, k + s.octave * 12 + o); yield; }
     }
@@ -128,6 +129,7 @@ export class Moteur {
       if (V.mono) for (const x of this.voix) if (x.canal === canal.id && x.piste === piste && x.debut < t - .004 && x.fin > t) this.couper(x, t, .006);
       ({ sources, fin, relache, regler } = { ...jouerSynthe(ctx, porte, s.id, V, h + s.octave * 12, v, t, duree, { de: n.derniere.avant == null ? null : n.derniere.avant + s.octave * 12, tempo: etat.projet.tempo }) });
     } else if (s?.sorte === 'tenu') ({ sources, fin, relache } = sonTenu(ctx, porte, s.id, h + s.octave * 12, v, t, duree, etire));
+    else if (s?.sorte === 'zones') { const x = jouerZones(ctx, porte, s.def, h + s.octave * 12, v, t, duree, etire); if (!x) { porte.disconnect(); return null; } ({ sources, fin, relache } = x); }
     else {
       const src = ctx.createBufferSource(), g = ctx.createGain(), coup = !s || s.sorte === 'coup';
       src.buffer = s ? tamponDe(ctx, s, h + s.octave * 12) : echantillons.get(canal.son)?.tampon ?? null;
@@ -256,7 +258,7 @@ export class Moteur {
         if (n.t >= longueur(m)) continue;
         const pos = base + n.t; if (pos < debut || pos >= fin) continue;
         const d = Math.min(n.d, fin - pos);
-        if (reprise) { if (pos < de && pos + d > de && sonParId(canal.son)?.sorte === 'tenu') this.note(canalA(A, canal, de), n.k, n.v, quandTick(de), (pos + d - de) / anc.vitesse, piste); }
+        if (reprise) { if (pos < de && pos + d > de && (sonParId(canal.son)?.sorte === 'tenu' || sonParId(canal.son)?.tient)) this.note(canalA(A, canal, de), n.k, n.v, quandTick(de), (pos + d - de) / anc.vitesse, piste); }
         else if (pos >= de && pos < a) jouer(canal, n, pos, d, piste);
       }
     };

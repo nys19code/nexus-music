@@ -1,6 +1,7 @@
 // Fait tourner un effet VST3 dans un programme à part : s'il plante, Nexus Music reste ouvert.
 // Dialogue par l'entrée et la sortie standard : [taille u32][type u8][contenu].
 //   reçoit  P souris inventée (essais) · A bloc de son, et les réglages automatisés pendant ce bloc · E montrer la fenêtre · H la cacher · S demander les réglages · R remettre des réglages · N demander la liste des boutons
+//   Lancé avec « image », il ouvre l'effet hors de l'écran, envoie son image (I : largeur, hauteur, points) et s'arrête.
 //   envoie  O prêt (JSON) · A son traité · S réglages · L nouvelle latence · D un réglage a changé · T un bouton tourné à la main · M « créer une automation » choisi au clic droit · N liste des boutons · F fenêtre fermée · G un fichier est tiré hors de la fenêtre (JSON) · g où en est la souris qui le tient · X erreur
 #define NOMINMAX
 #include <windows.h>
@@ -93,7 +94,7 @@ struct Changements : Objet<IParameterChanges> {
 /* ---------- l'effet ---------- */
 enum { MSG_MONTRER = WM_APP + 1, MSG_CACHER, MSG_LIRE, MSG_REMETTRE, MSG_RELANCER, MSG_FIN, MSG_LISTE, MSG_TROUVE, MSG_ESSAI, MSG_VOILER };
 static IComponent* composant; static IAudioProcessor* processeur; static IEditController* controleur; static IPlugView* vue; static HWND fenetre, contenu; static std::wstring titre; static DWORD parent;
-static std::mutex verrouSon, verrouReglages; static std::map<ParamID, ParamValue> versEffet, versVue, versPage; static std::atomic<bool> change{ false }; static bool cache = false, redimensionne = false, horsLigne = false; // hors ligne : le son est calculé pour un export, sans se presser
+static std::mutex verrouSon, verrouReglages; static std::map<ParamID, ParamValue> versEffet, versVue, versPage; static std::atomic<bool> change{ false }; static bool cache = false, redimensionne = false, horsLigne = false, portrait = false; // hors ligne : le son est calculé pour un export, sans se presser ; portrait : l'effet ne s'ouvre que pour montrer son image
 static double debit; static int32_t blocMax; static int entreesCanaux = 0, sortiesCanaux = 0; static uint32_t latence = 0;
 
 /* ---------- les boutons de l'effet ---------- */
@@ -181,7 +182,7 @@ static void detourner(HMODULE m) {
 }
 
 static void ouvrirEffet(const wchar_t* chemin) {
-  HMODULE m = LoadLibraryExW(chemin, nullptr, LOAD_WITH_ALTERED_SEARCH_PATH); if (!m) echouer("chargement " + std::to_string(GetLastError())); if (!horsLigne) detourner(m);
+  HMODULE m = LoadLibraryExW(chemin, nullptr, LOAD_WITH_ALTERED_SEARCH_PATH); if (!m) echouer("chargement " + std::to_string(GetLastError())); if (!horsLigne && !portrait) detourner(m);
   if (auto init = (bool(__stdcall*)())GetProcAddress(m, "InitDll")) init();
   auto fabrique = (IPluginFactory * (__stdcall*)()) GetProcAddress(m, "GetPluginFactory"); if (!fabrique) echouer("ce n'est pas un VST3"); IPluginFactory* f = fabrique(); if (!f) echouer("usine absente");
   auto hote = new Hote; IPluginFactory3* f3 = nullptr; if (f->queryInterface(IPluginFactory3::iid.o, (void**)&f3) == kResultOk && f3) f3->setHostContext(hote);
@@ -314,6 +315,14 @@ static void remettreReglages(const Octets& t) {
   if (t.size() < 4) return; uint32_t n; memcpy(&n, t.data(), 4); if (n > t.size() - 4) return; auto a = new Flux(t.data() + 4, n), b = new Flux(t.data() + 4 + n, t.size() - 4 - n);
   if (n) { composant->setState(a); if (controleur) { a->p = 0; controleur->setComponentState(a); } } if (controleur && !b->d.empty()) controleur->setState(b); a->release(); b->release();
 }
+/** L'image de l'effet : on attend qu'elle ne change plus, ou quatre secondes, puis on l'envoie et le programme s'arrête. */
+static void photographier() {
+  static Octets avant; static int tour = 0; RECT c{}; if (!fenetre || !GetClientRect(fenetre, &c) || c.right < 40 || c.bottom < 40 || c.right > 6000 || c.bottom > 6000) TerminateProcess(GetCurrentProcess(), 2);
+  HDC e = GetDC(nullptr), d = CreateCompatibleDC(e); BITMAPINFO bi{}; bi.bmiHeader = { sizeof(BITMAPINFOHEADER), c.right, -c.bottom, 1, 32, BI_RGB }; void* px = nullptr; HBITMAP b = CreateDIBSection(e, &bi, DIB_RGB_COLORS, &px, nullptr, 0); if (!b) TerminateProcess(GetCurrentProcess(), 2); auto o = SelectObject(d, b); PrintWindow(fenetre, d, PW_CLIENTONLY | 2); GdiFlush();
+  Octets m(8 + (size_t)c.right * c.bottom * 4); uint32_t t[2]{ (uint32_t)c.right, (uint32_t)c.bottom }; memcpy(m.data(), t, 8); memcpy(m.data() + 8, px, m.size() - 8); SelectObject(d, o); DeleteObject(b); DeleteDC(d); ReleaseDC(nullptr, e);
+  bool unie = true; for (size_t i = 12; i + 3 < m.size() && unie; i += 4) unie = m[i] == m[8] && m[i + 1] == m[9] && m[i + 2] == m[10]; bool stable = m == avant; avant = m; if (++tour < 12 && (unie || !stable)) return; // pas encore dessiné, ou encore en mouvement
+  if (!unie) envoyer('I', m.data(), (uint32_t)m.size()); TerminateProcess(GetCurrentProcess(), unie ? 3 : 0);
+}
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
   auto o = (Octets*)l;
   switch (m) {
@@ -329,6 +338,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case MSG_RELANCER: { std::lock_guard g(verrouSon); uint32_t avant = latence; activer(false); activer(true); if (latence != avant) { uint32_t v = latence; envoyer('L', &v, 4); } } return 0;
     case MSG_FIN: { fermerVue(); { std::lock_guard g(verrouSon); activer(false); } TerminateProcess(GetCurrentProcess(), 0); }
     case WM_TIMER: {
+      if (w == 3) { photographier(); return 0; }
       if (w == 2) { KillTimer(courrier, 2); if (!glisse) { voile = false; if (fenetre && !cache) ShowWindow(fenetre, SW_SHOWNA); } return 0; }
       suivreFenetre(); direTouches(); static int tour = 0; if (++tour % 8 == 0 && change.exchange(false)) envoyer('D'); std::map<ParamID, ParamValue> v; { std::lock_guard g(verrouReglages); v.swap(versVue); } if (controleur) for (auto [id, x] : v) controleur->setParamNormalized(id, x); return 0; }
     case WM_CLOSE: if (h == fenetre) { fermerVue(); return 0; } break;
@@ -345,10 +355,10 @@ int wmain(int nb, wchar_t** a) {
   DuplicateHandle(GetCurrentProcess(), GetStdHandle(STD_INPUT_HANDLE), GetCurrentProcess(), &entree, 0, FALSE, DUPLICATE_SAME_ACCESS); DuplicateHandle(GetCurrentProcess(), GetStdHandle(STD_OUTPUT_HANDLE), GetCurrentProcess(), &sortie, 0, FALSE, DUPLICATE_SAME_ACCESS);
   FILE* x; freopen_s(&x, "NUL", "r", stdin); freopen_s(&x, "NUL", "w", stdout); HANDLE nul = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr); SetStdHandle(STD_OUTPUT_HANDLE, nul);
   SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX); SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); if (FAILED(OleInitialize(nullptr))) return 1;
-  debit = _wtof(a[2]); blocMax = _wtoi(a[3]); parent = (DWORD)_wtoi(a[4]); titre = a[5]; if (nb > 6) mere = (HWND)(uintptr_t)_wcstoui64(a[6], nullptr, 10); horsLigne = nb > 7 && !wcscmp(a[7], L"export"); if (nb > 8) { etiquette = a[8]; if (auto i = etiquette.find(L'|'); i != std::wstring::npos) { refus = etiquette.substr(i + 1); etiquette.resize(i); } } cache = GetEnvironmentVariableW(L"NEXUS_MUSIC_ESSAI", nullptr, 0) > 0; if (debit < 8000 || debit > 768000 || blocMax < 16 || blocMax > 8192) return 1; filPrincipal = GetCurrentThreadId();
+  debit = _wtof(a[2]); blocMax = _wtoi(a[3]); parent = (DWORD)_wtoi(a[4]); titre = a[5]; if (nb > 6) mere = (HWND)(uintptr_t)_wcstoui64(a[6], nullptr, 10); horsLigne = nb > 7 && !wcscmp(a[7], L"export"); portrait = nb > 7 && !wcscmp(a[7], L"image"); if (nb > 8) { etiquette = a[8]; if (auto i = etiquette.find(L'|'); i != std::wstring::npos) { refus = etiquette.substr(i + 1); etiquette.resize(i); } } cache = GetEnvironmentVariableW(L"NEXUS_MUSIC_ESSAI", nullptr, 0) > 0 || portrait; if (debit < 8000 || debit > 768000 || blocMax < 16 || blocMax > 8192) return 1; filPrincipal = GetCurrentThreadId();
   WNDCLASSW c{}; c.lpfnWndProc = proc; c.hInstance = GetModuleHandleW(nullptr); c.hCursor = LoadCursorW(nullptr, IDC_ARROW); c.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH); for (auto n : { L"NexusVst", L"NexusVue", L"NexusCourrier" }) { c.lpszClassName = n; RegisterClassW(&c); }
   courrier = CreateWindowExW(0, L"NexusCourrier", L"", WS_POPUP, 0, 0, 0, 0, HWND_MESSAGE, nullptr, c.hInstance, nullptr);
-  ouvrirEffet(a[1]); SetTimer(courrier, 1, 40, nullptr); CloseHandle(CreateThread(nullptr, 0, filSon, nullptr, 0, nullptr));
+  ouvrirEffet(a[1]); if (portrait) { montrer(); if (!fenetre) TerminateProcess(GetCurrentProcess(), 2); SetTimer(courrier, 3, 350, nullptr); } else { SetTimer(courrier, 1, 40, nullptr); CloseHandle(CreateThread(nullptr, 0, filSon, nullptr, 0, nullptr)); }
   // menus sombres, comme la barre de titre (Windows 10 1903 et après)
   if (auto ux = LoadLibraryW(L"uxtheme.dll")) { if (auto f = (int(WINAPI*)(int))GetProcAddress(ux, MAKEINTRESOURCEA(135))) f(2); if (auto f = (void(WINAPI*)())GetProcAddress(ux, MAKEINTRESOURCEA(136))) f(); }
   MSG m; while (GetMessageW(&m, nullptr, 0, 0) > 0) { if ((m.message == WM_RBUTTONDOWN || m.message == WM_RBUTTONUP || m.message == WM_RBUTTONDBLCLK) && clicDroit(m)) continue; TranslateMessage(&m); DispatchMessageW(&m); } return 0;

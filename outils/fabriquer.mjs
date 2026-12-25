@@ -15,8 +15,8 @@ if (!compilerHote({ dire: false })) { console.error('Il manque les outils C++ de
 const [fait] = await packager({
   dir: racine, out: atelier, name: 'Nexus Music', platform: 'win32', arch: 'x64', asar: true, overwrite: true, quiet: true, appVersion: version, icon: path.join(racine, 'app', 'logo', 'icone.ico'),
   win32metadata: { CompanyName: 'Nexus', FileDescription: 'Nexus Music', ProductName: 'Nexus Music', InternalName: 'Nexus Music' },
-  extraResource: ['nexus-vst.exe', 'nexus-mp3.exe'].map((f) => path.join(racine, 'hote', 'fait', f)),
-  ignore: [/^\/(outils|captures|presentation|hote|Application[^/]*|node_modules|\.git|\.gitignore|README\.md|package-lock\.json)($|\/)/, /^\/app\/logo\/original\.png$/],
+  extraResource: [...['nexus-vst.exe', 'nexus-mp3.exe'].map((f) => path.join(racine, 'hote', 'fait', f)), path.join(racine, 'plugins'), path.join(racine, 'plugins', 'Licences.txt')], // les trois effets fournis
+  ignore: [/^\/(outils|captures|presentation|hote|plugins|installateurs|Application[^/]*|node_modules|\.git|\.gitignore|\.gitattributes|README\.md|package-lock\.json)($|\/)/, /^\/app\/logo\/original\.png$/],
 });
 for (const f of await fs.readdir(path.join(fait, 'locales'))) if (!/^(fr|en-US)\.pak$/.test(f)) await fs.rm(path.join(fait, 'locales', f)); // seulement le français et l'anglais
 await effacer(nouveau); await fs.cp(fait, nouveau, { recursive: true }); await effacer(atelier);

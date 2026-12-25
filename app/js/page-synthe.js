@@ -1,5 +1,6 @@
 // La page d'un synthé : ses sons à gauche, quatre macros, l'onde en direct, et ses réglages en deux volets.
 import { SONS, FAMILLES_SYNTHE, sonParId } from './sons.js';
+import { montre } from './instruments-perso.js';
 import { CHOIX, course, position, depuis, estSynthe, origine, reglee, valeur, valeurs, reglerSynthe, macros, macro, reglerMacro, retouche, division, RECETTES } from './synthe.js';
 import { canalActif, valider, borne } from './modele.js';
 import { $, $$, creer, icone, rotatif, montrerBulle, cacherBulle } from './ui.js';
@@ -53,7 +54,7 @@ const VOLETS = {
 /* ---------- les sons à gauche ---------- */
 async function prendre(s) { const c = actuel(); if (!c || c.son === s.id) return; await placer(enSon(s), c, false); if (!moteur.enLecture) ecouter(enSon(s), true); }
 function liste() {
-  const l = creer('nav', { class: 'presets', 'aria-label': t('Sons du synthé') }); for (const f of FAMILLES_SYNTHE) l.append(creer('h3', {}, t(f)), ...SONS.filter((s) => s.synthe && s.famille === f).map((s) => creer('button', { 'data-preset': s.id, style: `--c:${s.couleur}`, onclick: (e) => { e.currentTarget.blur(); prendre(s); } }, t(s.nom)))); return l;
+  const l = creer('nav', { class: 'presets', 'aria-label': t('Sons du synthé') }); for (const f of FAMILLES_SYNTHE) { const sons = SONS.filter((s) => s.synthe && s.famille === f && montre(s)); if (sons.length) l.append(creer('h3', {}, t(f)), ...sons.map((s) => creer('button', { 'data-preset': s.id, style: `--c:${s.couleur}`, onclick: (e) => { e.currentTarget.blur(); prendre(s); } }, t(s.nom)))); } return l;
 }
 function choisirVolet(v) { volet = v; cle = ''; dessinerSynthe(); }
 
@@ -68,7 +69,7 @@ export function dessinerSynthe() {
         creer('section', { class: 'ecran' }, toile('onde-synthe'), creer('b', {}, t(s.nom)), creer('small', {}, t(s.famille)))),
       creer('div', { class: 'volets' }, creer('div', { class: 'bascule', role: 'tablist', 'aria-label': t('Réglages du synthé') }, ...[['principal', 'Principal'], ['avance', 'Avancé']].map(([v, n]) => creer('button', { role: 'tab', 'aria-selected': volet === v, 'data-volet': v, onclick: () => choisirVolet(v) }, t(n)))), creer('span', { class: 'pousse' }), creer('button', { class: 'petit', id: 'son-origine', 'data-aide': 'Remet tous les boutons de ce synthé comme au départ', onclick: () => { const x = actuel(); if (!x) return; x.synthe = {}; apres(); valider('melange'); } }, t('Son d’origine'))),
       creer('div', { class: 'cartes' }, ...VOLETS[volet]()));
-    brancherFiltre(); for (const b of $$('[data-preset]', boite)) b.setAttribute('aria-pressed', b.dataset.preset === c.son); if (change) { const b = $(`[data-preset="${c.son}"]`, boite), l = $('.presets', boite), y = b.offsetTop - l.offsetTop; if (y < l.scrollTop || y > l.scrollTop + l.clientHeight - 40) l.scrollTop = y - l.clientHeight / 2; }
+    brancherFiltre(); for (const b of $$('[data-preset]', boite)) b.setAttribute('aria-pressed', b.dataset.preset === c.son); if (change) { const b = $(`[data-preset="${c.son}"]`, boite), l = $('.presets', boite), y = b ? b.offsetTop - l.offsetTop : l.scrollTop; if (y < l.scrollTop || y > l.scrollTop + l.clientHeight - 40) l.scrollTop = y - l.clientHeight / 2; }
   }
   boite.style.setProperty('--c', c.couleur); suivre(); sale = true; animer();
 }

@@ -35,7 +35,7 @@ export function changerSon(c, son) { c.son = son; if (estSynthe(c)) c.synthe = {
 export function regler(c, nom, v) { const r = { ...c.reglages, [nom]: v }; if (!v) delete r[nom]; if (Object.keys(r).length) c.reglages = r; else delete c.reglages; }
 export const nouveauMotif = (nom, couleur, mesures = 1) => ({ id: identifiant(), nom, couleur, mesures, notes: {} });
 /** Le volume et la position d'une piste règlent ses clips audio ; les motifs ont ceux de leurs sons. Ses effets s'appliquent à tout ce qu'elle joue. */
-export const nouvellePiste = (n) => ({ id: identifiant(), nom: t('Piste {n}', { n }), muet: false, solo: false, volume: 1, pan: 0, effets: [] });
+export const nouvellePiste = (n) => ({ id: identifiant(), nom: t('Piste {n}', { n }), couleur: null, muet: false, solo: false, volume: 1, pan: 0, effets: [] });
 
 export function projetVide() {
   return {
@@ -142,7 +142,7 @@ export function verifier(p) {
     return { id: cle(m.id), nom: txt(m.nom, t('Motif {n}', { n: i + 1 })), couleur: couleur(m.couleur, COULEURS[i % 10]), mesures: Math.round(nb(m.mesures, 1, 1, MESURES_MAX)), notes };
   });
   if (!motifs.length) motifs.push(nouveauMotif(t('Motif {n}', { n: 1 }), COULEURS[6]));
-  const pistes = (Array.isArray(p.pistes) ? p.pistes : []).filter((x) => x && typeof x === 'object').map((x, i) => ({ id: cle(x.id), nom: txt(x.nom, t('Piste {n}', { n: i + 1 })), muet: !!x.muet, solo: !!x.solo, volume: nb(x.volume, .8, 0, 1.25), pan: nb(x.pan, 0, -1, 1),
+  const pistes = (Array.isArray(p.pistes) ? p.pistes : []).filter((x) => x && typeof x === 'object').map((x, i) => ({ id: cle(x.id), nom: txt(x.nom, t('Piste {n}', { n: i + 1 })), couleur: couleur(x.couleur, null), muet: !!x.muet, solo: !!x.solo, volume: nb(x.volume, .8, 0, 1.25), pan: nb(x.pan, 0, -1, 1),
     effets: (Array.isArray(x.effets) ? x.effets : []).filter((e) => e && typeof e.plugin === 'string' && e.plugin.length < 260).slice(0, 8).map((e) => ({ id: cle(e.id), plugin: e.plugin, nom: txt(e.nom, 'Plugin'), actif: e.actif !== false })) }));
   // les projets d'avant avaient 8 pistes : ils passent à 24, ensuite on respecte le nombre choisi
   while (pistes.length < (p.format >= 2 ? 1 : PISTES)) pistes.push(nouvellePiste(pistes.length + 1));

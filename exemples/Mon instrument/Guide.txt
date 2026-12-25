@@ -1,0 +1,107 @@
+CRÉER UN INSTRUMENT POUR NEXUS MUSIC
+(English version below)
+
+Un instrument est un dossier rangé dans Musique\Nexus Music\Instruments.
+Il contient une description, et parfois des sons. Ce n'est jamais un programme.
+
+Change instrument.json avec le Bloc-notes, enregistre, puis reviens dans
+Nexus Music : la section Instruments relit le dossier toute seule. Si le fichier
+a une erreur, elle est écrite en rouge sous son nom.
+
+Pour le partager, compresse le dossier en .zip. Les autres font
+Instruments > Importer un instrument.
+
+
+1. LE PLUS SIMPLE : UN DOSSIER DE NOTES ENREGISTRÉES
+
+Mets la note dans le nom de chaque son, et importe le dossier :
+    Piano C3.wav   Piano F#3.wav   Piano C4.wav
+C4 est le do du milieu (note MIDI 60). Aucune description n'est nécessaire.
+Sons acceptés : .wav .aif .flac .ogg .mp3 .m4a
+
+
+2. UN SYNTHÉ : « reglages »
+
+    { "format": "nexus-instrument", "nom": "Basse lave", "octave": -2,
+      "reglages": { "forme1": "square", "coupure": 600, "niveau": 0.5 } }
+
+« nom » et « reglages » sont obligatoires. En plus : « auteur », « couleur »
+(comme "#55AB98"), « octave » (-4 à 4) et « macros » (quatre au plus).
+Un réglage absent garde sa valeur de départ.
+
+  Sons        forme1, forme2      sine, triangle, sawtooth, square, puls25,
+                                  puls12, tirettes, verre
+              voix                1 à 7 (premier son doublé)
+              desaccord           0 à 60 centièmes, entre les voix
+              largeur             0 à 1, étalement gauche-droite
+              accord, niveau2     deuxième son : -24 à 24 demi-tons, 0 à 1
+              sub, souffle, metal 0 à 1
+  Filtre      filtre              lowpass, bandpass, highpass
+              coupure             40 à 18000 Hz
+              resonance           0 à 24
+              ouvre               0 à 12000 Hz ajoutés à chaque note
+              monteF, chuteF      temps de cette ouverture, en secondes
+  Volume      a, d, s, r          attaque, chute, tenue (0 à 1), relâche
+              niveau              0 à 1.5, volume d'ensemble
+  Mouvement   cible               filtre, hauteur, volume
+              allure              sine, pompe, hache
+              vitesse, force      0.05 à 20 Hz, 0 à 1
+              cale                true : la vitesse suit le tempo
+  Jeu         mono                true : une seule note à la fois
+              glisse, vibrato     0 à 0.6 s, 0 à 60 centièmes
+              elan                [centièmes, secondes] : départ d'à côté
+  Effets      sature, choeur, echo, reverb   0 à 1
+              brillance                      -1 à 1
+
+Une macro est un bouton qui en tourne plusieurs :
+    { "nom": "Lumière", "effets": { "coupure": 0.35, "ouvre": 0.15 } }
+Chaque nombre est une part de la course du réglage, de -1 à 1.
+
+
+3. DES SONS ENREGISTRÉS, AVEC PRÉCISION : « zones »
+
+    { "format": "nexus-instrument", "nom": "Piano de salon",
+      "enveloppe": { "relache": 0.4 },
+      "zones": [
+        { "fichier": "sons/C3.wav", "note": "C3", "de": "C1", "a": "F3" },
+        { "fichier": "sons/C4.wav", "note": "C4", "de": "F#3", "a": "C8" }
+      ] }
+
+  fichier      le son, à côté de instrument.json
+  note         la note enregistrée ; de, a : les touches qui la jouent
+               (sans elles, chaque son va jusqu'à mi-chemin de ses voisins)
+  force        [1, 80] : seulement les frappes de cette force (1 à 127)
+  boucle       true, ou [début, fin] en secondes : le son tient la note
+  entier       true : joué jusqu'au bout, comme une percussion
+  fixe         true : la même hauteur sur toutes les touches
+  volume       1 = 100 % ; accord : en centièmes ; position : -1 à 1
+  enveloppe    attaque, chute, tenue (0 à 1), relache : pour tous les sons,
+               ou à écrire dans une zone
+
+
+4. LE FORMAT SFZ
+
+Les instruments .sfz s'importent aussi, avec leur dossier de sons : zones,
+forces de frappe, boucles, volumes et enveloppes sont repris.
+
+Limites : 512 zones et 200 Mo de sons par instrument.
+
+
+----------------------------------------------------------------------------
+MAKING AN INSTRUMENT FOR NEXUS MUSIC
+
+An instrument is a folder in Music\Nexus Music\Instruments: a description, and
+sometimes sounds. It is never a program. Edit instrument.json, save it, go back
+to Nexus Music: the Instruments section reads the folder again, and shows any
+mistake in red. To share it, zip the folder.
+
+Four ways to make one:
+1. A folder of recorded notes, with the note in each file name ("Piano C4.wav").
+   C4 is middle C (MIDI note 60).
+2. A synth: "nom" (its name) and "reglages" (its settings), listed above.
+3. Recorded sounds with "zones": "fichier" (file), "note" (recorded note),
+   "de" / "a" (lowest / highest key), "force" (velocity range), "boucle" (loop,
+   true or [start, end] in seconds), "entier" (one-shot), "fixe" (no pitch
+   tracking), "volume", "accord" (cents), "position" (pan), and "enveloppe":
+   "attaque", "chute", "tenue", "relache" (attack, decay, sustain, release).
+4. An .sfz instrument with its samples.

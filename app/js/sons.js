@@ -296,13 +296,15 @@ const CATALOGUE = [
   ['Effets synthé', 'Effet synthé', 'synthe', '#D9735F', 0, { sirene: 'Sirène', montee: 'Montée', zap: 'Zap' }],
 ];
 export const SONS = CATALOGUE.flatMap(([famille, element, sorte, couleur, octave, sons]) => Object.entries(sons).map(([id, nom]) => ({ id, nom, famille, element, sorte: sorte === 'synthe' ? 'tenu' : sorte, synthe: sorte === 'synthe', couleur, octave })));
-/** Familles d'instruments, dans l'ordre de la section Instruments. */
-export const FAMILLES = ['Pianos', 'Claviers', 'Orgues', 'Cloches et lames', 'Guitares', 'Basses', 'Cordes', 'Cuivres', 'Bois', 'Voix', 'Basses synthé', 'Leads', 'Plucks', 'Claviers synthé', 'Nappes', 'Effets synthé'];
+/** Familles d'instruments, dans l'ordre de la section Instruments. Ceux que chacun ajoute viennent en premier. */
+export const MIENS = 'Mes instruments', FAMILLES = [MIENS, 'Pianos', 'Claviers', 'Orgues', 'Cloches et lames', 'Guitares', 'Basses', 'Cordes', 'Cuivres', 'Bois', 'Voix', 'Basses synthé', 'Leads', 'Plucks', 'Claviers synthé', 'Nappes', 'Effets synthé'];
 /** Celles des synthés, qui ont leur page à boutons. */
-export const FAMILLES_SYNTHE = FAMILLES.slice(FAMILLES.indexOf('Basses synthé'));
+export const FAMILLES_SYNTHE = [MIENS, ...FAMILLES.slice(FAMILLES.indexOf('Basses synthé'))];
 export const calculerCorde = (id, k, sr) => cordes[id](k, sr); // pour les essais
 const parId = new Map(SONS.map((s) => [s.id, s]));
 export const sonParId = (id) => parId.get(id);
+/** Un instrument ajouté rejoint les sons de Nexus Music. */
+export function inscrireSon(s) { parId.set(s.id, s); SONS.push(s); return s; }
 
 const cache = new Map();
 /** L'enregistrement calculé d'un son (« coup » ou « corde »), gardé en mémoire après le premier calcul. */
