@@ -1,6 +1,6 @@
 // Fabrique l'application Mac (Apple et Intel), l'essaie, puis crée son installateur : npm run mac, à lancer sur un Mac.
 import { packager } from '@electron/packager';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -36,10 +36,20 @@ async function essayer(programme) {
 await essayer(exe); console.log(`Application Mac ${version} : ouverte, vérifiée et bien fermée (${puces}, à partir de macOS ${lancer('/usr/bin/plutil', '-extract', 'LSMinimumSystemVersion', 'raw', path.join(app, 'Contents', 'Info.plist'))}).`);
 
 // L'image disque : on glisse l'application dans Applications.
-const toutFermer = () => execFileSync('/usr/bin/osascript', ['-e', 'tell application "Finder" to close every window'], { timeout: 20000 }), detacher = async () => { for (let i = 0; ; i++) try { return lancer('/usr/bin/hdiutil', 'detach', '-quiet', ...(i > 5 ? ['-force'] : []), volume); } catch (e) { if (i > 12) throw e; await attendre(1500); } }; // Spotlight lit parfois encore l'image : tout y est déjà écrit, on peut la retirer de force
+const toutFermer = () => execFileSync('/usr/bin/osascript', ['-e', 'tell application "Finder" to close every window'], { timeout: 20000 });
+/** Ouvre une image disque et retient son disque : si le système ne la retire qu'à moitié, son dossier n'existe plus, mais le disque se laisse encore éjecter. */
+let disque = null; const attacher = (image, ...options) => { disque = lancer('/usr/bin/hdiutil', 'attach', '-noautoopen', ...options, '-mountpoint', volume, image).match(/^\/dev\/disk\d+/m)[0]; };
+const detacher = async () => {
+  for (let i = 0; lancer('/usr/bin/hdiutil', 'info').split(/\s+/).includes(disque); i++) {
+    if (i === 25) throw new Error(`${disque} ne se laisse pas éjecter`);
+    try { execFileSync('/usr/bin/hdiutil', ['detach', ...(i > 5 ? ['-force'] : []), disque], { timeout: 30000, stdio: 'inherit' }); } catch (e) { // Spotlight lit parfois encore l'image : tout y est déjà écrit, on peut la retirer de force
+      console.info(`Éjection ${i + 1} : ${e.message}`); if (i === 5) spawnSync('/usr/sbin/lsof', [volume], { timeout: 15000, stdio: 'inherit' }); await attendre(2000);
+    }
+  }
+};
 const scene = path.join(atelier, 'scene'), brute = path.join(atelier, 'brute.dmg'), volume = '/Volumes/Nexus Music'; fs.mkdirSync(path.join(scene, '.background'), { recursive: true }); lancer('/usr/bin/ditto', app, path.join(scene, 'Nexus Music.app')); fs.symlinkSync('/Applications', path.join(scene, 'Applications'));
 lancer('/usr/bin/tiffutil', '-cathidpicheck', path.join(ici, 'fond.png'), path.join(ici, 'fond@2x.png'), '-out', path.join(scene, '.background', 'fond.tiff'));
-lancer('/usr/bin/hdiutil', 'create', '-quiet', '-volname', 'Nexus Music', '-srcfolder', scene, '-fs', 'HFS+', '-format', 'UDRW', '-ov', brute); lancer('/usr/bin/hdiutil', 'attach', '-quiet', '-noautoopen', '-mountpoint', volume, brute);
+lancer('/usr/bin/hdiutil', 'create', '-quiet', '-volname', 'Nexus Music', '-srcfolder', scene, '-fs', 'HFS+', '-format', 'UDRW', '-ov', brute); attacher(brute);
 try {
   execFileSync('/usr/bin/osascript', ['-e', `tell application "Finder"
   tell disk "Nexus Music"
@@ -70,7 +80,7 @@ if (!fs.existsSync(path.join(volume, '.DS_Store'))) console.info('Le Finder n’
 fs.mkdirSync(path.dirname(sortie), { recursive: true }); lancer('/usr/bin/hdiutil', 'convert', '-quiet', brute, '-format', 'ULMO', '-ov', '-o', sortie); lancer('/usr/bin/hdiutil', 'verify', '-quiet', sortie);
 
 // Dernier contrôle : l'application telle qu'elle sort de l'installateur.
-const installee = path.join(atelier, 'Applications', 'Nexus Music.app'); lancer('/usr/bin/hdiutil', 'attach', '-quiet', '-readonly', '-noautoopen', '-mountpoint', volume, sortie);
+const installee = path.join(atelier, 'Applications', 'Nexus Music.app'); attacher(sortie, '-readonly');
 try { if (process.env.CAPTURES) { try { lancer('/usr/bin/open', volume); await attendre(4000); lancer('/usr/sbin/screencapture', '-x', path.join(process.env.CAPTURES, 'installateur.png')); toutFermer(); } catch (e) { console.info(`Pas de photo de l'installateur : ${e.message}`); } } lancer('/usr/bin/ditto', path.join(volume, 'Nexus Music.app'), installee); } finally { await detacher(); }
 // Comme chez quelqu'un qui l'a téléchargée, puis autorisée dans Réglages Système : la marque du téléchargement reste sur chaque fichier.
 lancer('/usr/bin/codesign', '--verify', '--deep', '--strict', installee); lancer('/usr/bin/xattr', '-w', '-r', 'com.apple.quarantine', `00c1;${Math.floor(Date.now() / 1000).toString(16)};Safari;`, installee); await essayer(path.join(installee, 'Contents', 'MacOS', 'Nexus Music'));
