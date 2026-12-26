@@ -204,6 +204,11 @@ dialog { border: 0; padding: 0; color: inherit; background: color-mix(in srgb, v
 @media (max-width: 1240px) { #barre { gap: 10px; } .maitre > .ic { display: none; } .maitre input { width: 70px; } #nom-projet { max-width: 110px; } #pied { gap: 10px; } .onglet { padding: 0 9px; } }
 @media (prefers-reduced-motion: no-preference) { .rond, .petit, .motif, .nom, .onglet, .plugin { transition: background-color .14s; } .enregistre #enregistrer { animation: pouls 1.4s ease-in-out infinite; } @keyframes pouls { 50% { box-shadow: 0 0 0 5px rgb(224 82 77 / .22); } } }
 
+/* ouverture animée (js/ouverture.js) */
+.ouverture { position: fixed; inset: 0; z-index: 9999; overflow: hidden; contain: strict; background: var(--o-fond); } .ouverture div { position: absolute; will-change: transform; }
+.o-bande { background: var(--o-fond); } .o-bande.haut { top: 0; } .o-bande.bas { bottom: 0; } .ouverture .o-voile { inset: 0; background: var(--o-fond); opacity: .996; } .o-scene { left: 50%; top: 50%; width: 0; height: 0; } .o-plein { inset: 0; } .o-jambe, .o-moitie { overflow: hidden; } .o-jambe svg { display: block; fill: var(--o-encre); }
+.ouverture .o-lueur { left: 50%; top: 50%; width: 130vmin; height: 130vmin; margin: -65vmin 0 0 -65vmin; opacity: 0; background: radial-gradient(closest-side, color-mix(in srgb, var(--o-encre) 15%, transparent), transparent); }
+
 /* accueil */
 #maison { position: fixed; inset: 0; z-index: 60; display: grid; grid-template-columns: 236px minmax(0, 1fr); background: radial-gradient(900px 480px at 70% -140px, color-mix(in srgb, var(--a) 26%, transparent), transparent 72%), var(--fond); transition: opacity .22s ease, transform .24s ease; } #maison.part { opacity: 0; transform: scale(1.018); pointer-events: none; } #maison.occupe { cursor: progress; }
 #maison > aside { margin: 8px 0 8px 8px; padding: 0 8px 8px; border-radius: 16px; background: color-mix(in srgb, var(--panneau) 82%, transparent); box-shadow: 0 0 0 .5px var(--trait), 0 10px 34px rgb(var(--ombre) ); display: flex; flex-direction: column; min-height: 0; } .enseigne { height: 58px; flex: none; padding: 4px 10px 0; display: flex; align-items: center; gap: 7px; app-region: drag; } .enseigne b { font: 650 15.500px var(--titre); }

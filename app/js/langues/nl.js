@@ -1,5 +1,6 @@
 // Néerlandais. Mêmes clés que en.js ; ce qui manquerait ici s'affiche en anglais.
 export default {
+  'Animation d’ouverture': 'Openingsanimatie', 'Avec le son': 'Met geluid', 'Sans le son': 'Zonder geluid',
   '808': '808', 'Huit plugins au plus au même endroit.': 'Maximaal acht plugins op dezelfde plek.',
   'Aucun effet. Glisse un plugin ici pour l’ajouter.': 'Geen effecten. Sleep hier een plugin naartoe om die toe te voegen.',
   'Dépose-le sur une piste ou sur une colonne du mixage': 'Zet hem neer op een track of op een mixerkanaal', 'Un instrument VST3 téléchargé…': 'Een gedownload VST3-instrument…',

@@ -8,6 +8,7 @@ export const preferences = {
   langue: LANGUES.includes(lu.langue) ? lu.langue : LANGUES.find((l) => navigator.language.startsWith(l)) ?? 'en',
   sortie: appareil(lu.sortie), entree: appareil(lu.entree), debitSortie: debit(lu.debitSortie), debitEntree: debit(lu.debitEntree), // 0 : automatique
   theme: ['sombre', 'clair', 'systeme'].includes(lu.theme) ? lu.theme : 'sombre', couleur: /^#[0-9a-f]{6}$/i.test(lu.couleur) ? lu.couleur : null, // teinte de l'application ; nulle : neutre
+  ouverture: ['son', 'muet', 'non'].includes(lu.ouverture) ? lu.ouverture : 'son', // animation au lancement ; lue aussi par ouverture.js, avant tout le reste
   plugins: Array.isArray(lu.plugins) ? lu.plugins.filter((x) => typeof x === 'string') : null, // effets montrés dans l'onglet Plugins ; nul tant que rien n'a été choisi
   format: lu.format === 'mp3' ? 'mp3' : 'wav', // dernier format d'export choisi
   midi: appareil(lu.midi), prise: ['auto', 'micro', 'notes', 'tout'].includes(lu.prise) ? lu.prise : 'auto', calage: [0, 24, 48, 12].includes(lu.calage) ? lu.calage : 0, // clavier MIDI (nul : tous), ce que prend l'enregistrement, et calage des notes jouées

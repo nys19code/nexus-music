@@ -1,5 +1,6 @@
 // Japonais. Mêmes clés que en.js ; ce qui manquerait ici s'affiche en anglais.
 export default {
+  'Animation d’ouverture': '起動時のアニメーション', 'Avec le son': '音あり', 'Sans le son': '音なし',
   '808': '808', 'Huit plugins au plus au même endroit.': '1か所に入れられるプラグインは8個までです。', 'Aucun effet. Glisse un plugin ici pour l’ajouter.': 'エフェクトはありません。ここにプラグインをドラッグして追加します。',
   'Dépose-le sur une piste ou sur une colonne du mixage': 'トラックまたはミキサーのチャンネルにドロップしてください', 'Un instrument VST3 téléchargé…': 'ダウンロードしたVST3音源…', 'Clic pendant la lecture': '再生中にクリックを鳴らす',
   'Tempo : un de moins': 'テンポを1下げる', 'Tempo : un de plus': 'テンポを1上げる', 'Taper le tempo': 'タップテンポ', 'Rythme': 'リズム', 'Accentuer le premier temps': '1拍目を強調', 'Compter avant d’enregistrer': '録音前にカウントを入れる',

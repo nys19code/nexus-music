@@ -1,5 +1,6 @@
 // Anglais. Le texte français sert de clé ; {nom} et {n} sont remplacés par une valeur.
 export default {
+  'Animation d’ouverture': 'Opening animation', 'Avec le son': 'With sound', 'Sans le son': 'Without sound',
   'Bip': 'Beep', 'Bois (métronome)': 'Wood', 'Clic': 'Click', 'Cloche': 'Bell', 'Noires': 'Quarter notes', 'Croches': 'Eighth notes', 'Triolets': 'Triplets', 'Doubles': '16th notes', 'Écouter': 'Listen', 'Enregistrer (prise)': 'Record',
   // décibels, métronome, lecture, paroles, instruments VST
   'Huit plugins au plus au même endroit.': 'Eight plugins at most in one place.',

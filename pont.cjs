@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 addEventListener('message', (e) => { if (e.source === window && e.data?.effet && e.ports.length === 2) ipcRenderer.postMessage('effet:ouvrir', e.data.effet, [...e.ports]); });
 contextBridge.exposeInMainWorld('pont', {
   mac: process.platform === 'darwin' || process.argv.includes('--comme-un-mac'),
+  depart: { fond: process.argv.find((a) => /^--fond=#[0-9a-f]{6}$/i.test(a))?.slice(7) ?? '#141416', pret: () => ipcRenderer.send('ouverture:prete'), quandVisible: (fn) => ipcRenderer.once('ouverture:visible', () => fn()) },
   enregistrer: (p) => ipcRenderer.invoke('projet:enregistrer', p),
   ouvrir: (p) => ipcRenderer.invoke('projet:ouvrir', p),
   lireProjet: (id) => ipcRenderer.invoke('projet:lire', id),

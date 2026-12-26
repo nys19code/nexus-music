@@ -27,10 +27,12 @@ function ouvrir() {
   fenetre = new BrowserWindow({
     width: 1440, height: 880, minWidth: 1080, minHeight: 660, show: false, enableLargerThanScreen: !!essai, backgroundColor: theme.fond, titleBarStyle: 'hidden',
     ...(MAC ? { trafficLightPosition: { x: 18, y: 20 } } : { icon: path.join(__dirname, 'app', 'logo', 'icone.ico'), titleBarOverlay: { color: theme.fond, symbolColor: theme.symbole, height: 55 } }),
-    webPreferences: { preload: path.join(__dirname, 'pont.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false, additionalArguments: commeMac ? ['--comme-un-mac'] : [] },
+    webPreferences: { preload: path.join(__dirname, 'pont.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false, additionalArguments: [`--fond=${theme.fond}`, ...(commeMac ? ['--comme-un-mac'] : [])] },
   });
   if (essai) fenetre.webContents.setAudioMuted(true);
-  else fenetre.once('ready-to-show', () => { fenetre.maximize(); fenetre.show(); });
+  // La fenêtre se montre quand la page est prête à lancer son animation (au pire, un peu après sa première image), et l'animation part quand elle est à l'écran.
+  const dessinee = new Promise((ok) => fenetre.once('ready-to-show', ok)), prete = new Promise((ok) => ipcMain.once('ouverture:prete', ok));
+  dessinee.then(() => Promise.race([prete, new Promise((ok) => setTimeout(ok, 1500))])).then(() => { if (!fenetre) return; if (!essai) { fenetre.maximize(); fenetre.show(); } fenetre.webContents.send('ouverture:visible'); });
   fenetre.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   fenetre.webContents.on('will-navigate', (e) => e.preventDefault());
   // Seuls le micro, le choix de la sortie son et les claviers MIDI sont permis, et seulement à notre page.
@@ -45,7 +47,7 @@ function ouvrir() {
   fenetre.on('close', (e) => { if (pret) return; e.preventDefault(); if (fenetre.isMinimized()) fenetre.restore(); clearTimeout(garde); garde = setTimeout(finir, 2500); fenetre.webContents.send('avant-fermeture'); });
   fenetre.on('closed', () => { fenetre = null; });
   fenetre.webContents.on('render-process-gone', () => { pret = true; });
-  fenetre.loadFile(path.join(__dirname, 'app', 'index.html'), essai ? { query: { essai: '1', ...(process.env.NEXUS_MUSIC_ACCUEIL ? { accueil: '1' } : {}) } } : {});
+  fenetre.loadFile(path.join(__dirname, 'app', 'index.html'), essai ? { query: { essai: '1', ...(process.env.NEXUS_MUSIC_ACCUEIL ? { accueil: '1' } : {}), ...(process.env.NEXUS_MUSIC_OUVERTURE ? { ouverture: '1' } : {}) } } : {});
 }
 
 /** Sur Mac, copier, coller, masquer et quitter passent par le menu en haut de l'écran. */

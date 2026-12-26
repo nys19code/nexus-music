@@ -32,6 +32,8 @@ https://github.com/user-attachments/assets/87271a84-854b-4316-911a-cae16d976a90
 
 ## Ce que fait l'application
 
+Au lancement, une courte animation : chaque barre du logo joue sa note, le N claque sur un kick, puis l'écran s'ouvre comme un égaliseur. Un clic ou une touche la passe. Le son, ou toute l'animation, se coupe dans les paramètres.
+
 À l'ouverture, l'accueil : les projets enregistrés, avec leur nom et leur image. On les range dans des **dossiers** en les glissant, et on les réunit dans des **albums** dont les titres se glissent dans l'ordre voulu. Sans image choisie, un projet montre le dessin de sa playlist. Clic droit sur un projet, « Ajouter un tag » : un nom et une couleur, affichés à droite de son titre, que la recherche trouve aussi. Une flèche revient à la page d'avant. Le logo en haut à gauche ramène à l'accueil.
 
 Dans un projet, seulement la playlist. Les boutons du bas ouvrent les panneaux : channel rack, piano roll, mixage, bibliothèque, plugins, instruments, paroles. Recliquer referme.
@@ -97,6 +99,8 @@ npm run mac          # sur un Mac : crée et essaie installateurs/Installer Nexu
 ```
 
 `node node_modules/electron/cli.js outils/raccourci.cjs` ajoute l’application au menu Démarrer.
+
+`python outils/ouverture/son.py` recalcule le son de l’animation d’ouverture (il faut NumPy et FFmpeg).
 
 Pour publier : changer la version dans `package.json`, puis envoyer l'étiquette (`git tag v1.2.3`). Un Windows et un Mac de GitHub essaient tout, fabriquent les deux installateurs, vérifient qu'une version installée se met à jour, puis les mettent sur la page de téléchargement ([publier.yml](.github/workflows/publier.yml)). Envoyer la branche `essai` fait la même chose sans rien publier.
 
